@@ -6,7 +6,7 @@ game's PS2 executable into C++. Windows first; Linux (Vulkan) and macOS (Metal) 
 **This repository contains no game code or game data.** You need your own copy of the game as an `.iso`.
 The build reads the executable from your disc, and the finished game reads everything else from it while it runs.
 
-**Status: first release (0.1.0), playable.** The story plays from the start, in widescreen (Hor+) at high frame rates
+**Status: 0.1.1, playable.** The story plays from the start, in widescreen (Hor+) at high frame rates
 (up to your display's refresh, or uncapped), with keyboard and mouse (a free mouse camera, mouse aim), the gamepad,
 the trainer (F5) and the launcher. Still to come: the frame-rate fixes for mission timers and some effects (things
 that count frames may run faster above 30 fps), native sound, world detail options. What works and what is next:
