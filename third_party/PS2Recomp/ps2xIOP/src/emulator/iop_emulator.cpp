@@ -853,6 +853,11 @@ namespace ps2x::iop::detail
             m_impl->runCycles(iopCycles);
     }
 
+    uint64_t IopEmulator::iopCycles() const noexcept
+    {
+        return m_impl->totalCycles;
+    }
+
     RpcResult IopEmulator::handleRpc(const RpcRequest &request)
     {
         return m_impl->rpc.handleRpc(request, *m_impl);

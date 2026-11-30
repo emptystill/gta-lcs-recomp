@@ -1104,6 +1104,26 @@ before did. A script still waiting when the clock stops (a pause) is taken back 
     a frame later), WARP_PLAYER_INTO_CAR (0x36E) instead of the char's, the car's AI mode (+0x198) and a ped flag.
     Checked: a warp on an open street (Chinatown) and the three spawn variants all level (front z -0.113..-0.116).
 
+## Sound: late and stuttering (2026-11-30)
+
+The user: the sound comes late, and sometimes it sounds stuck. LCS's sound is the emulated IOP's SPU2, mixed into the
+runtime's output queue (`ps2_audio_out.cpp`: a 60 ms target fill, +-0.5% resampling for drift, a 400 ms hard cap that
+drops samples). `PS2X_AUDIO_STATS=1` over 40 s of play from the user's save, at three frame-rate caps:
+
+| Cap | Produced (of real time) | Queued | Dropped / 5 s |
+|---|---|---|---|
+| 30 | 100-101% | 260-330 ms | 0 |
+| 60 | 100-101% | 380-400 ms | 130-450 |
+| 144 | 101% | 380-395 ms | 900-1200 |
+
+The resampler at its +0.5% limit could not drain a 0.5-1% surplus: ~0.4 s of delay, and dropped samples (the
+stutter), more of them at higher frame rates. The surplus is IOP time the runtime does not hand over: the emulated
+IOP's RPC handlers (`yieldFromCall`, up to 2M cycles) and call-context waits run time of their own, and the game makes
+its sound RPCs every frame. A first cap on the cycles handed over changed nothing. Now `advanceIopEeCycles` reads the
+IOP's own clock (`IopSubsystem::iopCycles`) and gives it no cycles while it is more than 30 ms ahead of the wall clock
+(`PS2X_IOP_LEAD_MS`; `PS2X_IOP_AHEAD=1` = before). After: 99-101% produced, 41-70 ms queued, 0 dropped, 0 underruns at
+30 / 60 / 144, the resampler near 1.000.
+
 ## Dodo (2026-11-30)
 
 The user: the plane cannot be flown, "it has no keys". LCS has vehicle models 198 / 199 (HELI, class 3), 200 (AEROPL,
@@ -1280,7 +1300,7 @@ In the order agreed with the user (most likely to break play first). VCS has eac
   the map dragged.
 - [x] **Button prompts by device** (2026-11-17, `lcs_prompts`): the font's glyphs and the help bar's pictures. Still
   to do: words in the help text ("joystick analógico izquierdo") are the game's.
-- [ ] **Sound**: still the emulated IOP, never checked by ear; VCS's native sound driver and the music / effects levels
+- [ ] **Sound**: still the emulated IOP; [x] its delay and stutter (2026-11-30, "Sound: late and stuttering"); VCS's native sound driver and the music / effects levels
   as settings (`vcs_sound`, `vcs_volume`).
 - [ ] **World options**: traffic / pedestrian density, draw distance as settings (`vcs_world_detail`).
 - [ ] **The trainer**: missions (story and side jobs). [x] The free camera (2026-11-21, "Free camera").

@@ -1060,6 +1060,39 @@ void PS2Runtime::advanceIopEeCycles(uint64_t eeCycles) noexcept
         static uint64_t given = 0u; // EE-cycle equivalents handed to the IOP since `origin`
         const auto hostNs = std::chrono::duration_cast<std::chrono::nanoseconds>(ps2x::hostNow() - origin).count();
         const uint64_t hostCycles = static_cast<uint64_t>(static_cast<double>(hostNs) * (kEeHz / 1e9));
+        // [gta-recomp] Nor ahead of it by more than a few milliseconds (PS2X_IOP_LEAD_MS, 30), measured on the emulated
+        // IOP's own clock: besides the cycles handed over here, its RPC handlers and call-context waits run IOP time
+        // of their own (the game's per-frame sound RPCs: more of it at higher frame rates), so the SPU2 produced
+        // 100.5-101% of real time - the output queue sat at its 400 ms cap, dropping samples (LCS: the sound late
+        // and stuttering, 2026-11-30). PS2X_IOP_AHEAD=1: as before.
+        static const uint64_t lead = []
+        {
+            if (const char *v = std::getenv("PS2X_IOP_AHEAD"); v && v[0] == '1')
+                return UINT64_MAX;
+            const char *v = std::getenv("PS2X_IOP_LEAD_MS");
+            const int ms = v ? std::atoi(v) : 30;
+            return static_cast<uint64_t>(ms > 0 ? ms : 30) * (kEeHz / 1000u);
+        }();
+        if (lead != UINT64_MAX && ps2_iop_native::emulatedIop())
+        {
+            static uint64_t iopBase = UINT64_MAX, forgiven = 0u;
+            const uint64_t iopNow = m_iopSubsystem->iopCycles() * 8u; // EE cycles (294.912 / 36.864 MHz)
+            if (iopBase == UINT64_MAX)
+                iopBase = iopNow;
+            uint64_t iopEe = iopNow - iopBase + forgiven;
+            if (hostCycles > iopEe + kMaxLag) // a stall: forgiven, not replayed
+            {
+                forgiven += hostCycles - kMaxLag - iopEe;
+                iopEe = hostCycles - kMaxLag;
+            }
+            if (iopEe + cycles > hostCycles + lead)
+                cycles = iopEe >= hostCycles + lead ? 0u : hostCycles + lead - iopEe;
+            if (hostCycles > iopEe + cycles)
+                cycles += std::min<uint64_t>(hostCycles - iopEe - cycles, kMaxExtra);
+            given = hostCycles; // (the path below is the native IOP's)
+        }
+        else
+        {
         given += cycles;
         if (hostCycles > given + kMaxLag)
             given = hostCycles - kMaxLag;
@@ -1068,6 +1101,7 @@ void PS2Runtime::advanceIopEeCycles(uint64_t eeCycles) noexcept
             const uint64_t extra = std::min<uint64_t>(hostCycles - given, kMaxExtra);
             cycles += extra;
             given += extra;
+        }
         }
     }
     ps2perf::PhaseScope iopTime(ps2perf::Phase::Iop); // [gta-recomp]
