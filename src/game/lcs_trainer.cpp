@@ -625,10 +625,13 @@ namespace
             if (!inRam(mi) || ram[(mi + kMiType) & kRamMask] != 6)
                 continue;
             const int cls = static_cast<int>(rd32(ram, mi + kMiClass));
-            if (cls != 0 && cls != 1 && cls != 5) // CREATE_CAR makes cars, boats and bikes
+            const std::string key = keyAt(ram, mi + kMiGameName);
+            // CREATE_CAR makes cars, boats and bikes. Class 4 (planes: the airport's AEROPL and a second DODO, 200 / 201)
+            // and 3 (helicopters, 198 / 199) stay out: a class-4 Dodo made this way carries the player standing on its
+            // wing. (The car-class Dodo, 164, is in the list; LCS gives it no engine and no lift - docs/LCS.md "Dodo".)
+            if (cls != 0 && cls != 1 && cls != 5)
                 continue;
             // models 211..216 (RC planes, helicopters) are leftovers with no text: left out
-            const std::string key = keyAt(ram, mi + kMiGameName);
             if (key.empty() || names.find(key) == names.end())
                 continue;
             vehicles.push_back({lookup(key, capitalised(key)), static_cast<int>(id)});

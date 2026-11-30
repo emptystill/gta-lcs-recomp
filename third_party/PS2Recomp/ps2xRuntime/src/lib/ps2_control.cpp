@@ -110,6 +110,9 @@ namespace ps2control
                 return platform::KEY_A + (name[0] - 'a');
             if (name.size() == 1 && std::isdigit(static_cast<unsigned char>(name[0])))
                 return platform::KEY_ZERO + (name[0] - '0');
+            // [gta-recomp] kp0..kp9: the numeric keypad (the driving keys' lean / nose up and down)
+            if (name.size() == 3 && name[0] == 'k' && name[1] == 'p' && std::isdigit(static_cast<unsigned char>(name[2])))
+                return platform::KEY_KP_0 + (name[2] - '0');
             if (name.size() >= 2 && name[0] == 'f')
             {
                 const int n = std::atoi(name.c_str() + 1);

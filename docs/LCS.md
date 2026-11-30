@@ -1104,6 +1104,17 @@ before did. A script still waiting when the clock stops (a pause) is taken back 
     a frame later), WARP_PLAYER_INTO_CAR (0x36E) instead of the char's, the car's AI mode (+0x198) and a ped flag.
     Checked: a warp on an open street (Chinatown) and the three spawn variants all level (front z -0.113..-0.116).
 
+## Dodo (2026-11-30)
+
+The user: the plane cannot be flown, "it has no keys". LCS has vehicle models 198 / 199 (HELI, class 3), 200 (AEROPL,
+class 4: the airport's) and 201 (DODO, class 4), and a car-class Dodo, 164 (GTA III's, short wings) - the one the
+trainer's list has. Checked at the airport (`trainer spawn`, the keys from the control channel, `padstate` and the car's
+speed / height): the game gets every key - W as Cross (0x4000), A as the left stick, keypad 8 / 5 (Lean forward /
+back) as the stick up / down, R1 / L1 / R2 / L2, the right stick - and Dodo 164 never moves (0 km/h with any of them).
+Pushed to 105 km/h (`trainer carspeed 40`) with the nose up it gains no height and slows to 56 km/h in 3.5 s: no engine
+and no lift. The class-4 Dodo made with CREATE_CAR carries Toni standing on its wing. So the original game cannot fly
+it; nothing in the bindings to fix. Flying would be a flight model of our own (a mod).
+
 ## Free camera (2026-11-21)
 
 The user, for trailer shots of their own: the trainer's free camera (F6, or Back + LB; trainer > Camera), as VCS's
