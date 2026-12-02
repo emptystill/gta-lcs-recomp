@@ -1114,7 +1114,7 @@ before did. A script still waiting when the clock stops (a pause) is taken back 
     a frame later), WARP_PLAYER_INTO_CAR (0x36E) instead of the char's, the car's AI mode (+0x198) and a ped flag.
     Checked: a warp on an open street (Chinatown) and the three spawn variants all level (front z -0.113..-0.116).
 
-## Fire and crowds: rigid models native (2026-12-02)
+## Fire and crowds: rigid models and car reflections native (2026-12-02)
 
 The user's play session (7 min, the player's settings: 1440p, MSAA 8x, textures x4, 240 cap; `PS2X_PERF_LOG` and a
 sampler of position / camera every 0.5 s): 97 fps on average, but 45-60 for two minutes of chaos by a parked car in
@@ -1135,12 +1135,18 @@ always processed) - not reproduced yet.
 - **0x19 accepted** for LCS's image (`rigidCodeResident`; `PS2X_HLE_LCS_RIGID=0` = VU1): `PS2X_HLE_VERIFY=1` over the
   fire scene, 3.6M fast-path packets / 155M vertices exact, clipper 48,914 exact, 0 off. Screenshots against the VU1
   path at the same moment: the same picture; two trailer driving shots look right.
-- **0x13 not yet**: its packets reproduce exactly too (310,745 in verify), but drawn natively the cars came out as huge
-  stretched translucent polygons. Kept on the VU1 for LCS's image (`PS2X_HLE_LCS_ENV=1` tries it). With it the fire
-  reached 100 fps, so it is worth finding: something the env pass reads that the native rigid path does not leave in
-  VU memory is the first guess.
-- Measured (fire scene, hidden, 2560x1440, 240 cap, `chaos_prof.py`): calm 105 -> 103 fps, the fire **65 -> 82 fps**,
-  render worker 7.3 -> 4.1 ms, `gs_vu1` 830 -> 607 a frame.
+- **0x13 accepted too** (`envCodeResident` with LCS's image; `PS2X_HLE_LCS_ENV=0` = VU1). Its packets reproduce
+  exactly in verify (310,745). A first screenshot with it native showed huge stretched translucent car-coloured
+  polygons, so it was held back and checked again with native drawing on: `PS2X_HLE_ENV_CHECK=1` (new, debug) runs the
+  env packets on the VU1 with the rest native and compares the reproduction's kicks with the VU's - 687,636 fast-path
+  packets exact; clipped packets differ only in STQ.w, which the GS ignores (the clipper's empty kicks left out). A
+  screenshot a second through the fire scene with the VU1 path showed the same slabs: a car blown into the camera,
+  the camera inside it, under the player's motion blur. Not a native bug.
+- **0x16 (skinned peds) left**: LCS's skinning routine (0x2d28) is its own; to be reproduced and verified like VCS's.
+- Measured (fire scene, hidden, 2560x1440, 240 cap, `chaos_prof.py`; the fire's load differs run to run, so three runs
+  each): VU1 for everything (the start) calm ~89-105, fire 65-70 fps; rigid native, env on the VU1: calm 104 / 109 /
+  109, fire 92 / 72 / 81; **both native: calm 126 / 128 / 138, fire 77 / 93 / 99** (render worker 1.3-1.9 ms calm,
+  2.4-4.6 in the fire; `gs_vu1` 41-108 a frame against 355-830).
 
 ## Sound: late and stuttering (2026-11-30)
 

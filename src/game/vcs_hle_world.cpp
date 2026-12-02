@@ -764,16 +764,26 @@ namespace
         for (const auto &r : ranges)
             h = fnv(code, r[0], r[1], h);
         checkedGeneration = generation;
-        // Liberty City Stories' image: its env packets reproduce exactly (PS2X_HLE_VERIFY=1, 310,745 of them), but drawn
-        // natively the cars came out as huge stretched polygons (docs/LCS.md "Fire and crowds"); on the VU1 until that is
-        // found (PS2X_HLE_LCS_ENV=1 tries it)
-        static const bool lcsEnv = std::getenv("PS2X_HLE_LCS_ENV") && *std::getenv("PS2X_HLE_LCS_ENV") == '1';
+        // Liberty City Stories' image: its env packets reproduce exactly - PS2X_HLE_VERIFY=1 (310,745) and, with the
+        // rest drawn natively, PS2X_HLE_ENV_CHECK=1 (687,636 fast-path packets exact; clipped ones differ only in STQ.w,
+        // which the GS ignores). The "huge stretched polygons" first blamed on it were a car blown into the camera: the
+        // VU1 path shows the same (docs/LCS.md "Fire and crowds"). PS2X_HLE_LCS_ENV=0: on the VU1
+        static const bool lcsEnv = !(std::getenv("PS2X_HLE_LCS_ENV") && *std::getenv("PS2X_HLE_LCS_ENV") == '0');
         resident = h == 0xA6FF2E08D4CC67F3ull && rigidCodeResident(code, generation) && (!g_rigidLcsImage || lcsEnv);
         static int logged = 0;
         if (h != 0xA6FF2E08D4CC67F3ull && logged++ < 4)
             std::fprintf(stderr, "[hle] env pass code hash %016llx (not the reproduced one): table 0x13 runs on the VU1\n",
                          (unsigned long long)h);
         return resident;
+    }
+
+    bool isEnvTable(const uint8_t *vu)
+    {
+        const IVec4 t38 = loadI(vu, 38), t39 = loadI(vu, 39), t40 = loadI(vu, 40), t41 = loadI(vu, 41), t52 = loadI(vu, 52);
+        const uint32_t entry = t52.v[0] & 0xFFFF;
+        return (t38.v[0] & 0xFFFF) == 0x13 && (t39.v[2] & 0xFFFF) == 0xDA && (t40.v[0] & 0xFFFF) == 0x4FF &&
+               (t40.v[1] & 0xFFFF) == 0x9C && (t40.v[2] & 0xFFFF) == 0x2B6 && (t41.v[0] & 0xFFFF) == 0x5B1 &&
+               (t41.v[2] & 0xFFFF) == 0x2B2 && (entry == 0xE9 || entry == 0xDE);
     }
 
     bool isEnvPipeline(const uint8_t *code, const uint8_t *vu, uint64_t generation)
@@ -2864,6 +2874,71 @@ namespace
         return true;
     }
 
+    // PS2X_HLE_ENV_CHECK=1 (debug): native drawing as usual, but table-0x13 packets of an image whose env pass is not
+    // accepted run on the VU1 with the reproduction's kicks computed first and compared with the VU's - the env pass
+    // checked in the VU memory native drawing leaves (PS2X_HLE_VERIFY runs every packet on the VU1, so it cannot see
+    // what native drawing does not write)
+    struct EnvCheck
+    {
+        bool pending = false, clipped = false;
+        std::vector<std::vector<uint8_t>> mine, vu;
+        uint64_t exact = 0, off = 0, clippedExact = 0, clippedOff = 0;
+        int logged = 0;
+    } g_envCheck;
+
+    void afterEnvCheck(const ps2hle::MscalContext &)
+    {
+        EnvCheck &e = g_envCheck;
+        if (!e.pending)
+            return;
+        e.pending = false;
+        ps2vu1tap::g_kicks = nullptr;
+        if (e.clipped) // the clipper's empty kicks (a lone EOP tag, NLOOP 0): envClipKicks keeps the non-empty ones
+            e.vu.erase(std::remove_if(e.vu.begin(), e.vu.end(),
+                                      [](const std::vector<uint8_t> &k) {
+                                          uint64_t tag = 0;
+                                          if (k.size() == 16u)
+                                              std::memcpy(&tag, k.data(), 8);
+                                          return k.size() == 16u && (tag & 0x7FFFu) == 0u;
+                                      }),
+                       e.vu.end());
+        const bool same = e.mine == e.vu;
+        if (e.clipped)
+            (same ? e.clippedExact : e.clippedOff) += 1;
+        else
+            (same ? e.exact : e.off) += 1;
+        if (!same && e.logged < 8)
+        {
+            ++e.logged;
+            std::fprintf(stderr, "[env-check] %s packet differs: kicks mine %zu / VU %zu\n", e.clipped ? "clipped" : "fast",
+                         e.mine.size(), e.vu.size());
+            for (size_t k = 0; k < std::min(e.mine.size(), e.vu.size()); ++k)
+            {
+                const auto &a = e.mine[k], &b = e.vu[k];
+                size_t q = 0;
+                while (q * 16u < std::min(a.size(), b.size()) && std::memcmp(a.data() + q * 16u, b.data() + q * 16u, 16) == 0)
+                    ++q;
+                if (q * 16u >= std::min(a.size(), b.size()) && a.size() == b.size())
+                    continue;
+                uint32_t ma[4] = {}, mb[4] = {};
+                if (q * 16u + 16u <= a.size())
+                    std::memcpy(ma, a.data() + q * 16u, 16);
+                if (q * 16u + 16u <= b.size())
+                    std::memcpy(mb, b.data() + q * 16u, 16);
+                std::fprintf(stderr, "[env-check]   kick %zu (%zu / %zu bytes) first qword off %zu: mine %08x %08x %08x %08x vu %08x %08x %08x %08x\n",
+                             k, a.size(), b.size(), q, ma[0], ma[1], ma[2], ma[3], mb[0], mb[1], mb[2], mb[3]);
+            }
+        }
+        static auto reportAt = ps2x::hostNow();
+        if (ps2x::hostNow() - reportAt >= std::chrono::seconds(10))
+        {
+            reportAt = ps2x::hostNow();
+            std::fprintf(stderr, "[env-check] env packets: %llu exact, %llu off; through the clipper %llu exact, %llu off\n",
+                         (unsigned long long)e.exact, (unsigned long long)e.off, (unsigned long long)e.clippedExact,
+                         (unsigned long long)e.clippedOff);
+        }
+    }
+
     bool beforeNative(const ps2hle::MscalContext &c)
     {
         vcs::rslshadow::onMscal(c.startPc, c.vuData); // VCS_RSL_SHADOW 1b (debug/rsl_shadow.h): nothing unless on
@@ -2875,6 +2950,7 @@ namespace
         static const bool env = !(std::getenv("PS2X_HLE_ENV") && *std::getenv("PS2X_HLE_ENV") == '0');
         static const bool redraw = !(std::getenv("PS2X_HLE_REDRAW") && *std::getenv("PS2X_HLE_REDRAW") == '0');
         static const bool setup = !(std::getenv("PS2X_HLE_SETUP") && *std::getenv("PS2X_HLE_SETUP") == '0');
+        static const bool envCheck = std::getenv("PS2X_HLE_ENV_CHECK") && *std::getenv("PS2X_HLE_ENV_CHECK") == '1';
         uint32_t shineP = 0, shineQ = 0;
         if (setup && ps2hle::gs() && isZclearProgram(c))
         {
@@ -2913,6 +2989,32 @@ namespace
             handled = drawNativeLit(c);
         else if (lit && env && c.startPc == 0x30u && ps2hle::gs() && isEnvPipeline(c.vuCode, c.vuData, c.codeGeneration))
             handled = drawNativeEnv(c);
+        else if (envCheck && c.startPc == 0x30u && isEnvTable(c.vuData))
+        {
+            // unclipped packets only: the reproduction's kicks first, then the VU1's (afterEnvCheck compares)
+            uint32_t any = 0, all = 0;
+            clipTest(c.vuData, packetPosBase(c.vuData, c.top), static_cast<uint32_t>(loadI(c.vuData, packetPosBase(c.vuData, c.top) - 1u).v[2]), any, all);
+            static thread_local std::vector<uint8_t> copy;
+            bool ok = false;
+            if (all == 0u && (any & 0xFC0u) != 0u)
+            {
+                copy.assign(c.vuData, c.vuData + kQwords * 16u); // the clipper path writes VU memory: on a copy
+                ok = envClipKicks(copy.data(), c.top, g_envCheck.mine);
+                g_envCheck.clipped = true;
+            }
+            else if (all == 0u)
+            {
+                ok = envKicks(c.vuData, c.top, g_envCheck.mine);
+                g_envCheck.clipped = false;
+            }
+            if (ok)
+            {
+                g_envCheck.vu.clear();
+                g_envCheck.pending = true;
+                ps2vu1tap::g_kicks = &g_envCheck.vu;
+            }
+            handled = false;
+        }
         else if (lit && c.startPc == 0x30u && ps2hle::gs() && isRigidPipeline(c.vuCode, c.vuData, c.codeGeneration))
             handled = drawNativeRigid(c);
         else
@@ -2997,7 +3099,8 @@ namespace
             if (std::getenv("PS2X_HLE_VERIFY"))
                 ps2hle::setMscalHooks(&before, &after);
             else if (!(hle && *hle == '0'))
-                ps2hle::setMscalHooks(&beforeNative, nullptr);
+                ps2hle::setMscalHooks(&beforeNative,
+                                      std::getenv("PS2X_HLE_ENV_CHECK") && *std::getenv("PS2X_HLE_ENV_CHECK") == '1' ? &afterEnvCheck : nullptr);
         }
     } registrar;
 }
