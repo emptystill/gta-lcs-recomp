@@ -1114,6 +1114,34 @@ before did. A script still waiting when the clock stops (a pause) is taken back 
     a frame later), WARP_PLAYER_INTO_CAR (0x36E) instead of the char's, the car's AI mode (+0x198) and a ped flag.
     Checked: a warp on an open street (Chinatown) and the three spawn variants all level (front z -0.113..-0.116).
 
+## Fire and crowds: rigid models native (2026-12-02)
+
+The user's play session (7 min, the player's settings: 1440p, MSAA 8x, textures x4, 240 cap; `PS2X_PERF_LOG` and a
+sampler of position / camera every 0.5 s): 97 fps on average, but 45-60 for two minutes of chaos by a parked car in
+Portland, and 85-90 driving through busy parts. In every dip the game thread stayed at 3-6 ms and the GPU under 1 ms;
+the render worker grew with the draws still run on the VU1 (`gs_vu1` in the perf CSV): ~11 us each, 270-400 a frame
+driving calmly (2-3 ms), 500-550 in busy parts (5-6 ms), 940-1,390 in the fire (11-16 ms). Reproduced at the same
+spot (cars blown up by the trainer, the camera turning): `gs_vu1` 57 -> ~1,000, render 1.5 -> 10.6 ms, ~120 -> ~55 fps;
+`VCS_PROFILE_THREAD=RenderWorker`: VIF1 unpacking and the compiled VU1 programs, the worker never idle.
+
+`PS2X_HLE_STATS=1` named what ran on the VU1: three stage tables of program 0x0030 that `vcs_hle_world.cpp` reproduces
+for VCS - 0x19 with lighting 0x4ff (rigid lit models: vehicles, props), 0x13 (the vehicles' environment-map pass) and
+0x16 (skinned peds). Their code checks hash VCS's VU1 image, so LCS's never matched. LCS's microcode against VCS's
+(both ELFs, `game/*/vu1_uploads.txt`): every upload is VCS's byte for byte except 0x153110 (0x2b50, 256 pairs) and
+0x153910 (0x3350, 60 pairs). The 0x19 / 0x13 image (hash C50B229E888E4C11) only differs at 0x3350-0x3400, past what they
+run; the 0x16 image has LCS's own skinning routine (0x2d28: no separate path for more than 6 vertices, at least 6
+always processed) - not reproduced yet.
+
+- **0x19 accepted** for LCS's image (`rigidCodeResident`; `PS2X_HLE_LCS_RIGID=0` = VU1): `PS2X_HLE_VERIFY=1` over the
+  fire scene, 3.6M fast-path packets / 155M vertices exact, clipper 48,914 exact, 0 off. Screenshots against the VU1
+  path at the same moment: the same picture; two trailer driving shots look right.
+- **0x13 not yet**: its packets reproduce exactly too (310,745 in verify), but drawn natively the cars came out as huge
+  stretched translucent polygons. Kept on the VU1 for LCS's image (`PS2X_HLE_LCS_ENV=1` tries it). With it the fire
+  reached 100 fps, so it is worth finding: something the env pass reads that the native rigid path does not leave in
+  VU memory is the first guess.
+- Measured (fire scene, hidden, 2560x1440, 240 cap, `chaos_prof.py`): calm 105 -> 103 fps, the fire **65 -> 82 fps**,
+  render worker 7.3 -> 4.1 ms, `gs_vu1` 830 -> 607 a frame.
+
 ## Sound: late and stuttering (2026-11-30)
 
 The user: the sound comes late, and sometimes it sounds stuck. LCS's sound is the emulated IOP's SPU2, mixed into the

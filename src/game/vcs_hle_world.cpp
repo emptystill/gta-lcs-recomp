@@ -475,6 +475,8 @@ namespace
     }
 
     // ---- rigid lit models (vehicles, props): the world pipeline with lighting stage 0x4ff (rigid-lit upload) --------
+    bool g_rigidLcsImage = false; // the resident image is Liberty City Stories' (rigidCodeResident)
+
     bool rigidCodeResident(const uint8_t *code, uint64_t generation)
     {
         static uint64_t checkedGeneration = ~0ull;
@@ -487,7 +489,13 @@ namespace
         for (const auto &r : ranges)
             h = fnv(code, r[0], r[1], h);
         checkedGeneration = generation;
-        resident = h == 0x0061E55208AD3296ull;
+        // Liberty City Stories' image (2026-12-02): every upload the rigid / env passes run is VCS's byte for byte
+        // (0x0000-0x2700, the 0x2700 / 0x2bf0 slots, 0x07f0 / 0x0c38 / 0x1440); only 0x3350-0x3400, past the end of
+        // what they run, holds another upload (0x153910). Accepted after PS2X_HLE_VERIFY=1 found its packets exact
+        // (docs/LCS.md "Fire and crowds"); PS2X_HLE_LCS_RIGID=0: that image on the VU1
+        static const bool lcsImage = !(std::getenv("PS2X_HLE_LCS_RIGID") && *std::getenv("PS2X_HLE_LCS_RIGID") == '0');
+        resident = h == 0x0061E55208AD3296ull || (lcsImage && h == 0xC50B229E888E4C11ull);
+        g_rigidLcsImage = resident && h != 0x0061E55208AD3296ull;
         return resident;
     }
 
@@ -756,7 +764,11 @@ namespace
         for (const auto &r : ranges)
             h = fnv(code, r[0], r[1], h);
         checkedGeneration = generation;
-        resident = h == 0xA6FF2E08D4CC67F3ull && rigidCodeResident(code, generation);
+        // Liberty City Stories' image: its env packets reproduce exactly (PS2X_HLE_VERIFY=1, 310,745 of them), but drawn
+        // natively the cars came out as huge stretched polygons (docs/LCS.md "Fire and crowds"); on the VU1 until that is
+        // found (PS2X_HLE_LCS_ENV=1 tries it)
+        static const bool lcsEnv = std::getenv("PS2X_HLE_LCS_ENV") && *std::getenv("PS2X_HLE_LCS_ENV") == '1';
+        resident = h == 0xA6FF2E08D4CC67F3ull && rigidCodeResident(code, generation) && (!g_rigidLcsImage || lcsEnv);
         static int logged = 0;
         if (h != 0xA6FF2E08D4CC67F3ull && logged++ < 4)
             std::fprintf(stderr, "[hle] env pass code hash %016llx (not the reproduced one): table 0x13 runs on the VU1\n",
