@@ -141,6 +141,9 @@ namespace launcher
             {"missing_packages", {"Packages the build needs are missing",
                                   "Use \"Install packages\" on the Build tools step (it asks for your password), or "
                                   "\"Install in a terminal\"."}},
+            {"steamos", {"SteamOS isn't supported yet",
+                         "Its system is read-only, so the packages the build needs can't be installed on it. The guide "
+                         "shows how to build in a container (distrobox) instead - not tried on a Steam Deck yet."}},
             {"no_polkit", {"No password prompt could be shown",
                            "Use \"Install in a terminal\" on the Build tools step: the command runs there and asks "
                            "for your password."}},

@@ -344,6 +344,10 @@ namespace vcs::input
             float alpha0 = 0.0f;      // the game's pitch when the mode started: where the car camera goes back to
             uint32_t lastClock = 0;   // the game clock at the last frame, ms
             float idle = 0.0f;        // seconds of game time since the mouse last turned it
+            // The mouse has the camera: from its first movement until the right stick / camera keys turn the camera or
+            // the gamepad is used. Until then (a gamepad or keyboard-only player) the game's own camera follows the
+            // player and the vehicle as on the PS2 - held by the mouse camera it never turned with them (GitHub #4).
+            bool mouseOwns = false;
         } g_direct;
 
         // directCameraResult's smoothing: the pivot's offset from the followed entity and the orbit's distance, taken
@@ -610,7 +614,16 @@ namespace vcs::input
                     // Stories: L2 / R2 held, from a key or the gamepad (the wheel bound to them changes the radio in a
                     // vehicle, above). Taken from the game again when they are let go.
                     const bool lookAside = game.driving && dmode == L.directCarMode && (lookButtons & L.lookAsideButtons) != 0;
-                    if ((dmode == L.directFootMode || dmode == L.directCarMode) && !lookAside)
+                    // who has the camera: the mouse once it moves (a desk's nudge of a count or two does not count);
+                    // the game again for the stick / camera keys or the gamepad - taken back from the game's view
+                    // when the mouse moves again (below: a new take), so neither hand-over jumps
+                    const bool mouseMoved = std::fabs(dx) + std::fabs(dy) > 2.0f || g_cameraBehind.load() ||
+                                            g_cameraHeading.load() > -999.0f;
+                    if (mouseMoved)
+                        dstate.mouseOwns = true;
+                    else if (rx != 0.0f || ry != 0.0f || padUsed)
+                        dstate.mouseOwns = false;
+                    if ((dmode == L.directFootMode || dmode == L.directCarMode) && !lookAside && dstate.mouseOwns)
                     {
                         direct = directNow = true;
                         auto pitchOf = [&](float a) { return a > 3.14159265f ? a - 6.2831855f : a; }; // 2 pi - x: negative

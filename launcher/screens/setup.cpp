@@ -273,7 +273,13 @@ namespace screens
             const bool needCompiler = ready && !c["ok"].boolean() && !cached;
             if (footerPass)
             {
-                if (needCompiler)
+                if (needCompiler && code == "steamos")
+                {
+                    // nothing to install on its read-only system: the guide (a container) instead (GitHub #3)
+                    if (footerButton(footer, "Open the guide", ButtonStyle::Primary, theme::icon::kChevronRight, true))
+                        launcher::openUrl(c["guide"].str());
+                }
+                else if (needCompiler)
                 {
                     const char *label = launcher::os::kMac        ? "Install the Command Line Tools"
                                         : !launcher::os::kWindows ? "Install packages"
@@ -331,6 +337,10 @@ namespace screens
                 callout(body, y, theme::kAmber, launcher::errorHelp(code).title,
                         c["message"].str() + ". macOS opens Apple's installer for them (about 1 GB); when it has "
                         "finished, choose Check again.");
+            else if (needCompiler && code == "steamos")
+                callout(body, y, theme::kAmber, launcher::errorHelp(code).title,
+                        c["message"].str() + ". The guide shows how to build in a container (distrobox, part of "
+                        "SteamOS) instead. It hasn't been tried on a Steam Deck yet: please tell us how it goes.");
             else if (needCompiler)
                 callout(body, y, theme::kAmber, launcher::errorHelp(code).title,
                         c["message"].str() + ". The launcher installs them with your distribution's package manager and "

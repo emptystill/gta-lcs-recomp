@@ -95,7 +95,7 @@ def main():
     if a.launcher:  # its own packages, checked in build_launcher - not the game's (CI builds it on a bare system)
         sys.exit(0 if build_launcher(env, a.verbose) else 1)
     if not tc.IS_WINDOWS and not os.path.isfile(os.path.join(tc.BUILD_DIR, "build.ninja")) and not tc.check_linux_deps(env):
-        tc.fail("missing build dependencies (above)")
+        tc.fail("missing build dependencies (above)", "steamos" if tc.steamos() else "missing_packages")
     if a.iop_tests:
         sys.exit(iop_tests(env))
     import recompile
@@ -200,6 +200,9 @@ def install_deps(env):
     packages = [p for _, p in missing]
     for label, pkgs in missing:
         print("[deps] missing: %s (%s)" % (label, pkgs))
+    if tc.steamos():
+        tc.fail("SteamOS's system is read-only and has no package manager to install these with: build in a distrobox "
+                "container instead (docs/LINUX.md, \"Steam Deck\": %s)" % tc.STEAMOS_GUIDE, "steamos")
     terminal = " ".join(tc.linux_packages_command(missing))
     if not shutil.which("pkexec"):
         tc.fail("pkexec isn't installed: run this in a terminal, then check again:\n    " + terminal, "no_polkit")

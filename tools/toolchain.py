@@ -1544,6 +1544,18 @@ def _os_release():
         return {}
 
 
+STEAMOS_GUIDE = "https://github.com/emptystill/gta-lcs-recomp/blob/main/docs/LINUX.md#steam-deck"
+
+
+def steamos():
+    """SteamOS (the Steam Deck): its system is read-only and pacman is switched off, and the deck user has no password
+    for pkexec / sudo - the packages the build needs can't be installed on it (GitHub #3). The build runs in a
+    distrobox container there instead (docs/LINUX.md "Steam Deck"), which is an ordinary Arch: False inside one."""
+    if IS_WINDOWS or IS_MACOS or os.path.exists("/run/.containerenv") or os.path.exists("/.dockerenv"):
+        return False
+    return _os_release().get("ID", "").strip().lower() == "steamos"
+
+
 def apt_llvm_repo(missing):
     """"CODENAME:VERSION" when the missing packages want an LLVM that this Debian / Ubuntu doesn't ship (Ubuntu 22.04,
     Debian 12: their clang is older than the game needs) - tools/linux_packages.py adds apt.llvm.org then; else None."""
@@ -1618,6 +1630,10 @@ def check_linux_deps(env, deps=None):
         return True
     for label, _ in missing:
         print("[deps] missing: " + label)
+    if steamos():
+        print("[deps] SteamOS's system is read-only: build in a distrobox container instead (docs/LINUX.md, "
+              "\"Steam Deck\": %s)" % STEAMOS_GUIDE)
+        return False
     if apt_llvm_repo(missing):
         print("[deps] this release's clang is too old for the game: LLVM's repository (apt.llvm.org) comes first")
         print("[deps] install them with:\n    " + " ".join(linux_packages_command(missing)))

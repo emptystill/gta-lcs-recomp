@@ -3,7 +3,8 @@
 The native Linux build: the same source, the same `python3 tools/build.py` pipeline, and the same game as on
 Windows. It is built with the distro's own clang and libraries (a plain host build: no container or Flatpak), and it
 draws with a Vulkan backend of the RHI (`src/rhi/vulkan`). Decisions: DECISIONS.md, 2026-10-30. The Steam Deck is
-postponed; nothing here blocks it.
+not supported yet: its system can't take the packages the build needs; [Steam Deck](#steam-deck) below has a way
+through a container, not tried on a Deck.
 
 ## Building
 
@@ -82,6 +83,43 @@ prompt) or opens a terminal with the command. `VCS_LAUNCHER_VIDEO=x11|wayland`, 
   keeps no settable creation time; the card's `.ps2x-order` file holds its directory order) and stops a hung game
   through its process group.
 
+## Steam Deck
+
+**Not supported yet, and the steps below haven't been tried on a Steam Deck.** If you try them, please say how it went
+in GitHub issue #3.
+
+The launcher can't build the game on SteamOS (GitHub issue #3): its system is read-only, pacman is switched off, and
+the `deck` user has no password for the install's password prompt. Even if it were unlocked, every SteamOS update
+would put the system back and remove what was installed. The launcher and `tools/doctor.py` recognise SteamOS
+(`toolchain.steamos()`: `ID=steamos` in `/etc/os-release`, and not inside a container). They show a link here instead
+of "Install packages", and `--install-deps` stops with the code `steamos`.
+
+The way through: SteamOS 3.5 and newer comes with distrobox and podman. A distrobox container is an ordinary Arch Linux
+that shares your home folder, the screen, sound and gamepads. The build and the game run inside it, and SteamOS itself
+stays untouched. In Desktop Mode, open Konsole:
+
+```
+distrobox create --name lcs --image archlinux:latest      # once (downloads about 200 MB)
+distrobox enter lcs
+# inside the container: Python and git first, then the build's packages
+sudo pacman -Syu --needed --noconfirm python git
+cd ~/.local/share/LCSRecomp/install                        # the launcher's install folder (or a clone of this repository)
+python3 tools/build.py --check-deps                        # prints the pacman command for what's missing: run it
+python3 tools/build.py --recompile "/run/media/deck/<card>/<your disc>.iso"
+./build/lcs                                                # play
+```
+
+Play from inside the container, because the game is built against its libraries (FFmpeg). From Game Mode, a script
+added to Steam as a non-Steam game starts it the same way:
+
+```
+#!/bin/sh
+exec distrobox enter lcs -- "$HOME/.local/share/LCSRecomp/install/build/lcs"
+```
+
+What isn't known yet: whether the SD card's folder (`/run/media/...`) is seen inside the container (distrobox mounts
+it by default), how the game runs on the Deck's APU, and whether its controls work under Steam Input in Game Mode.
+
 ## Debugging
 
 - **Crashes**: SIGSEGV / SIGBUS / SIGILL / SIGFPE print `[crash]` lines with each frame as `module+offset (symbol)`,
@@ -122,6 +160,7 @@ prompt) or opens a terminal with the command. `VCS_LAUNCHER_VIDEO=x11|wayland`, 
 
 | Step | Status |
 |---|---|
+| Steam Deck: SteamOS recognised, the build in a distrobox container ([Steam Deck](#steam-deck)) | recognised (2026-12-02, GitHub #3): the launcher points to the guide. The container route is written down, not tried on a Deck (none here) |
 | Toolchain: clang 19+ found, flags as clang-cl, RAM-capped jobs, `--check-deps` | done (2026-10-30): builds with clang 20 on Mint 22.3. Ubuntu's clang-20 picks GCC 14's folder, which has no libstdc++: `toolchain.py` passes `--gcc-install-dir` of the newest GCC that has one. SDL's XTest is off (one package less). libstdc++ needed a few includes MSVC's STL brought in |
 | Recompile on Linux; `generated/` the same as on Windows | recompiles (10,387 files); tree hash `0f27b7e8...` (CRLF -> LF, names + contents of generated/ee and vu1) - to compare with a Windows recompile |
 | Host / runtime fixes: exe folder, XDG data folder, `_BitScanForward`, `fseek` sign on LP64, IOP `strtol` 32-bit, control socket SIGPIPE / reuse, debug trap, card birth time, rig kill / copy | done (2026-10-30), syntax-checked with GCC 13 |

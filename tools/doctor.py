@@ -193,6 +193,11 @@ def check_compiler():
         if not missing:
             return {"ok": True, "code": "ok", "message": "clang and every package the build needs"}
         packages = [p for _, p in missing]
+        if tc.steamos():  # nothing can be installed on its system: the guide's container instead
+            return {"ok": False, "code": "steamos", "missing": [label for label, _ in missing], "packages": packages,
+                    "command": "", "guide": tc.STEAMOS_GUIDE,
+                    "message": "SteamOS's system is read-only, so the %d package%s the build needs can't be installed "
+                               "on it" % (len(missing), "" if len(missing) == 1 else "s")}
         return {"ok": False, "code": "missing_packages", "missing": [label for label, _ in missing],
                 "packages": packages, "command": " ".join(tc.linux_packages_command(missing)),
                 "llvm_repo": tc.apt_llvm_repo(missing) or "",

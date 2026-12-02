@@ -576,6 +576,16 @@ does not:
   frames. A jump of more than 2 m is now taken at once.
 - **The return behind the vehicle.** It moved the camera by itself. Keyboard > Car camera return now defaults to
   Never on LCS.
+- **Who has the camera (GitHub #4, 2026-12-02).** The mouse camera wrote its heading every frame whether the mouse
+  moved or not, so with a gamepad or the keyboard alone the camera never turned with Toni or the car. A Fedora player
+  found the game unplayable. Measured from the player's card with no mouse: walking turned 90 degrees and the camera
+  stayed; driving, the car turned 141 degrees and the camera stayed. Now the mouse has the camera
+  (`DirectCamera::mouseOwns`) from its first movement (more than 2 counts) until the right stick, the camera keys or
+  the gamepad are used. Until then the game's own camera follows as on the PS2. When the mouse moves again, it takes
+  the game's view back where it is, so neither hand-over jumps. After the change, with no mouse: walking, the camera
+  ends behind him (5.854 against facing 5.859); driving, it follows the car. With the mouse it holds as before: the
+  car turned 1.5 rad and the camera stayed within 0.5. The camera keys turn at the game's own speed now (2.3 rad in
+  1.5 s, from 0.17).
 - **Result:** frames with a jolt over the sweep went from 183 to 94. The rest are the test's own pitch steps and the
   eased zoom when the game's distance changes (4.5 to 9.4 m on driving off).
 
