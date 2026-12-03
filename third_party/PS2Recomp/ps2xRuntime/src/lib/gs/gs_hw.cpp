@@ -4475,6 +4475,53 @@ namespace
                 }
             }
             const uint32_t dpsm = t.bitbltbuf.dpsm;
+            // [gta-recomp] A re-send identical to the upload still queued as the latest writer of every block it
+            // touches (none of them written since) changes nothing: skipped. The page check above fails for LCS, which
+            // sends a texture and then its CLUT into another block of the same page before every draw (~16,000 uploads
+            // a frame in dense views, most of them the texture or CLUT just sent; docs/LCS.md "Dense views").
+            // PS2X_HW_PENDING_SKIP=0: off; =verify: compared byte for byte instead of skipped ([pending-skip] lines).
+            static const int pendingSkip = [] {
+                const char *e = std::getenv("PS2X_HW_PENDING_SKIP");
+                return !e ? 1 : *e == '0' ? 0 : *e == 'v' ? 2 : 1;
+            }();
+            if (pendingSkip && wholeTransfer && lazyUploadsEnabled() && !m_pendingUploads.empty() &&
+                (dpsm == GS_PSM_T4 || dpsm == GS_PSM_T8 || dpsm == GS_PSM_CT32 || dpsm == GS_PSM_CT16))
+            {
+                auto at = m_uploadAt.find(t.bitbltbuf.dbp);
+                if (at != m_uploadAt.end() && at->second.hash == dataHash && at->second.dbw == t.bitbltbuf.dbw &&
+                    at->second.dpsm == dpsm && at->second.x == t.trxpos.dsax && at->second.y == t.trxpos.dsay &&
+                    at->second.w == t.trxreg.rrw && at->second.h == t.trxreg.rrh && !overlapsRenderTarget(first, last))
+                {
+                    m_scratchTouched.clear();
+                    m_scratchFull.clear();
+                    rectBlocks(dpsm, t.bitbltbuf.dbp, t.bitbltbuf.dbw, t.trxpos.dsax, t.trxpos.dsay, t.trxreg.rrw, t.trxreg.rrh,
+                               m_scratchTouched, &m_scratchFull);
+                    std::sort(m_scratchTouched.begin(), m_scratchTouched.end());
+                    m_scratchTouched.erase(std::unique(m_scratchTouched.begin(), m_scratchTouched.end()), m_scratchTouched.end());
+                    const PendingUpload *u = soleQueuedWriter(m_scratchTouched);
+                    const GSTransferCommand &uc = u ? u->cmd : t;
+                    if (u && u->hash == dataHash && u->data.size() == sizeBytes && u->live == u->blocks.size() &&
+                        u->blocks == m_scratchTouched && uc.bitbltbuf.dbp == t.bitbltbuf.dbp && uc.bitbltbuf.dbw == t.bitbltbuf.dbw &&
+                        uc.bitbltbuf.dpsm == dpsm && uc.trxpos.dsax == t.trxpos.dsax && uc.trxpos.dsay == t.trxpos.dsay &&
+                        uc.trxreg.rrw == t.trxreg.rrw && uc.trxreg.rrh == t.trxreg.rrh)
+                    {
+                        if (pendingSkip == 1)
+                        {
+                            ++m_skippedUploads;
+                            return;
+                        }
+                        static uint64_t same = 0, differ = 0;
+                        (std::memcmp(u->data.data(), data, sizeBytes) == 0 ? same : differ) += 1;
+                        static auto reportAt = ps2x::hostNow();
+                        if (ps2x::hostNow() - reportAt > std::chrono::seconds(5))
+                        {
+                            reportAt = ps2x::hostNow();
+                            std::fprintf(stderr, "[pending-skip] would skip %llu identical, %llu differ%c", (unsigned long long)same,
+                                         (unsigned long long)differ, 10);
+                        }
+                    }
+                }
+            }
             if (wholeTransfer && sizeBytes != 0u && lazyUploadsEnabled() &&
                 (dpsm == GS_PSM_T4 || dpsm == GS_PSM_T8 || dpsm == GS_PSM_CT32 || dpsm == GS_PSM_CT16) && !overlapsRenderTarget(first, last))
             {

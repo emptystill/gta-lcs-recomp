@@ -1167,6 +1167,15 @@ steady. `spin.py` (scratchpad: Toni still, the camera in 16 directions for 2 s e
   before each draw, and the CLUT lands in one of the texture's pages, so the "same upload, pages untouched" skip never
   holds (a larger `m_uploads` cap changed nothing). The next thing to do: tell repeated uploads apart without page
   generations (VCS named textures by the game's raster with hooks).
+- Upload timers (temporary, in `UploadImage`): ~16,000 uploads a frame in dense views; per 5 s queueing (`deferUpload`)
+  0.9-1.6 s, hashing ~0.55 s, the rest ~0.3 s - ~45% of the GS stage. The lazy queue already wrote almost nothing (5.07M
+  of 5.3M uploads made obsolete unwritten); the cost was the bookkeeping per upload. 6.9M of 8.1M texture binds were the
+  texture just bound: most uploads re-send what is still queued.
+- **Done: re-sends of a still-queued upload skipped** (`gs_hw.cpp`, PS2RECOMP_PATCHES): the same destination,
+  rectangle, size and hash as the upload queued as the latest writer of every block it touches (block-level, 256 bytes,
+  not page-level), none overwritten, no render target over them. `PS2X_HW_PENDING_SKIP=v`: 25.3M skips compared byte
+  for byte, 0 differed; screenshots the same. Two alternating runs each (Saint Mark's spin, no MSAA): dense views
+  ~89 -> ~98 fps, light views ~136 -> ~145.
 - Done: masked UNPACKs in the VIF fast path (0x79 / 0x76, LCS's vertex streams, were half of all vectors): verified
   over 46.8M UNPACKs, the render worker ~0.5 ms less in dense views; fps within the runs' noise.
 - Not the monitor: at 180 Hz with vsync, a cap of 120 alternates 1 and 2 refreshes a frame (5.5 / 11 ms) - only 180,
