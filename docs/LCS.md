@@ -1148,6 +1148,30 @@ always processed) - not reproduced yet.
   109, fire 92 / 72 / 81; **both native: calm 126 / 128 / 138, fire 77 / 93 / 99** (render worker 1.3-1.9 ms calm,
   2.4-4.6 in the fire; `gs_vu1` 41-108 a frame against 355-830).
 
+## Dense views (2026-12-02)
+
+The user: the frame rate drops by more than 20 fps just by looking towards some parts of the city, and it never holds
+steady. `spin.py` (scratchpad: Toni still, the camera in 16 directions for 2 s each, the perf CSV cut by direction, the
+`perf` command per direction for `worker_ms` / `gs_ms`) at Saint Mark's, 2560x1440:
+
+- **MSAA 8x** (the player's setting) holds the GPU to ~80 fps in every direction: 8x 73-99, 4x 80-163, off 83-164.
+  Recommended 4x.
+- **Dense views**: towards the centre (68-180 degrees) 3,500-4,900 draws a frame against 1,300-1,800 towards the
+  water; 80-90 fps against 155-165 without MSAA. Game thread 3-4 ms either way; the render worker 10-12 ms and the GS
+  stage 9-17 ms in the dense views, 4-6 ms in the light ones. (`render_ms` in the CSV is only the worker's VU1 part;
+  the `perf` command's `worker_ms` is all of it.)
+- Profile of both threads (a `--quick` build: ThinLTO inlines into `processVIF1Data` and misattributes): texture
+  uploads ~23% (`UploadImage` 13-15%, `hashBytes` ~5%, CLUT ~4%), VIF unpacking ~11%, VU1 programs still emulated
+  ~12%, native drawing ~5%.
+- `PS2X_HW_UPSTATS=1`: **~10,000 texture uploads a frame (~8 MB), none skipped** - LCS sends a texture and its CLUT
+  before each draw, and the CLUT lands in one of the texture's pages, so the "same upload, pages untouched" skip never
+  holds (a larger `m_uploads` cap changed nothing). The next thing to do: tell repeated uploads apart without page
+  generations (VCS named textures by the game's raster with hooks).
+- Done: masked UNPACKs in the VIF fast path (0x79 / 0x76, LCS's vertex streams, were half of all vectors): verified
+  over 46.8M UNPACKs, the render worker ~0.5 ms less in dense views; fps within the runs' noise.
+- Not the monitor: at 180 Hz with vsync, a cap of 120 alternates 1 and 2 refreshes a frame (5.5 / 11 ms) - only 180,
+  90, 60 pace evenly; with VRR (vsync "Off, allow tearing") any cap does.
+
 ## Sound: late and stuttering (2026-11-30)
 
 The user: the sound comes late, and sometimes it sounds stuck. LCS's sound is the emulated IOP's SPU2, mixed into the

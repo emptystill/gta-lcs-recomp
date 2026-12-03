@@ -746,8 +746,9 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
             bool fastDone = false;
             std::vector<uint8_t> verifyBefore, verifyFast;
             uint32_t verifyRowBefore[4] = {}, verifyRowFast[4] = {};
-            if (unpackFast && m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes && !maskEnable && cl == wl &&
-                (vl != 3u || vn == 3u))
+            static const bool unpackMasked = !(std::getenv("PS2X_VIF_UNPACK_MASKED") && *std::getenv("PS2X_VIF_UNPACK_MASKED") == '0');
+            if (unpackFast && m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes && cl == wl &&
+                (vl != 3u || vn == 3u) && (!maskEnable || unpackMasked))
             {
                 if (unpackFast == 2)
                 {
@@ -758,16 +759,27 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                 // [gta-recomp] The common UNPACK - no mask, CL == WL, so vector i goes to VU address + i - with one
                 // format switch per UNPACK and no divisions per vector. The same writes as the general loop below
                 // (fields the format doesn't supply keep their old value, MODE 1 / 2 add / accumulate ROW).
+                // [gta-recomp] Masked UNPACKs too (2026-12-02: LCS's V3-16 / V2-16 vertex streams, 0x79 / 0x76, were
+                // half of all vectors and all went through the general loop): per field the mask row min(i % WL, 3)
+                // picks the data (with MODE's ROW add), ROW, COL[row] or no write - as the general loop does.
                 const uint8_t *src = data + pos;
                 const uint32_t mode = vif1_regs.mode & 3u;
                 const bool add = vl != 3u && (mode == 1u || mode == 2u);
                 const uint32_t limit = components > 4 ? 4u : static_cast<uint32_t>(components);
+                uint32_t specs[4][4] = {}; // [mask row][field]
+                if (maskEnable)
+                    for (uint32_t r = 0; r < 4u; ++r)
+                        for (uint32_t f = 0; f < 4u; ++f)
+                            specs[r][f] = (vif1_regs.mask >> (((r * 4u) + f) * 2u)) & 0x3u;
                 for (uint32_t i = 0; i < writeVectorCount; ++i)
                 {
                     uint8_t *dst = m_vu1Data + ((vuAddr + i) & 0x3FFu) * 16u;
                     const uint8_t *v = src + i * bytesPerVector;
                     uint32_t lanes[4];
                     std::memcpy(lanes, dst, sizeof(lanes));
+                    uint32_t old[4];
+                    if (maskEnable)
+                        std::memcpy(old, lanes, sizeof(old));
                     switch (vl)
                     {
                     case 0u:
@@ -807,7 +819,30 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                         break;
                     }
                     }
-                    if (add)
+                    if (maskEnable)
+                    {
+                        const uint32_t row = (wl == 1u ? 0u : std::min(i % wl, 3u));
+                        for (uint32_t field = 0u; field < 4u; ++field)
+                        {
+                            const uint32_t spec = specs[row][field];
+                            if (spec == 0u)
+                            {
+                                if (add)
+                                {
+                                    lanes[field] += vif1_regs.row[field];
+                                    if (mode == 2u)
+                                        vif1_regs.row[field] = lanes[field];
+                                }
+                            }
+                            else if (spec == 1u)
+                                lanes[field] = vif1_regs.row[field];
+                            else if (spec == 2u)
+                                lanes[field] = vif1_regs.col[row];
+                            else
+                                lanes[field] = old[field]; // write-protected
+                        }
+                    }
+                    else if (add)
                         for (uint32_t field = 0u; field < 4u; ++field)
                         {
                             lanes[field] += vif1_regs.row[field];
