@@ -1029,6 +1029,21 @@ trainer uses was read in its handler:
 | 0x03D0 | LOAD_SCENE (x, y, z) | |
 | 0x03F2 | SET_UPSIDEDOWN_CAR_NOT_DAMAGED | +0x678 bit 48 |
 | 0x04BF | SET_CAR_FORWARD_SPEED | move speed +0x70 (n / 60) |
+| 0x041C | LOAD_AND_LAUNCH_MISSION_INTERNAL (n) | in the 0x3EE block (0x267490, its jump table at 0x3BB300): reads mission n from MAIN.SCM at `table[n] + 8` to `table[n+1]` (the table at 0x65E170), StartNewScript, +0x20E / +0x219 = 1, 0x3D9C29 = 1 (2026-12-05) |
+| 0x0435 | WARP_CHAR_INTO_CAR_AS_PASSENGER (char, car, seat; -1 any) | 0x1F0420 (ped, car, seat) |
+
+**Missions** (2026-12-05, for GitHub issue 6): the table at 0x65E170 holds each mission's offset in DATA/MAIN.SCM
+(the disc's; read at `offset + 8` up to the next one). Read from a running game and named by the first text keys in
+each mission's code (`build/analysis/lcs_scm`, scratchpad `missions.py`): 0-8 the init scripts (INITOB ... INITSAV), 9 VIC1,
+10-47 the side jobs (taxi 10, ambulance 11, cop car 12, crash 13, fire truck 14, trash 15, RC 16-19, PCJ 20,
+noodle / pizza 21-22, TT1-TT10 24-33, car / bike sales 34-35, races 36-41, ...), 48-53 VIC2-VIC7, **54-61 SAL1-SAL8**,
+62-70 JDREF / JDT1-JDT8, 71-75 MAC1-MAC5, 76-80 MAR1-MAR5, 81-86 SALS1-6, 87-91 RAYS1-5, 92-98 DONS1-7, 99-102
+NEDS1-4, 103-107 SALH1-5, more after. **SAL8 (61) is "Driving Mr. Leone"** (its opening: Salvatore paranoid about the
+mayor). Launched with `trainer scm 1c04073d4e00` from the save's spot, it plays its cutscene and spawns Salvatore at
+his mansion (1455, -188, 55). Its script's coordinates, in order: (922, -340), the Callahan Bridge's Portland side
+(900, -919), the raised span (723, -919), cameras at (680, -933, 55), then LOAD_SCENE at the Staunton end
+(437.4, -920.1, 39) and (300.9, -920.1, 46). The bridge runs along y = -920 from x 1037 (Portland) to 300 (Staunton).
+LOAD_SCENE at the Staunton end, run alone during the mission, returned normally (the frame counter went on).
 
 **Handles.** The player commands take the player's index (0); the char and car commands a pool handle, index << 8 |
 the pool's flags byte (CPool::GetAt 0x112068 / 0x111FF8). The trainer computes them on the host: peds `*(0x3D5AE8)`
