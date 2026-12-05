@@ -5,7 +5,8 @@
 
 What goes in: the build logs (configure, build, recompiler), the newest four build/run/*.log (the game's output, crash reports included:
 the crash handler writes to it), the newest three stall reports (<data>/logs/stall-*.txt), build/build_info.json, generated/recompile_stamp.json, build/lcs.ini and
-launcher.ini (settings), tools/doctor.py --json, Windows / CPU / GPU names. What never goes in: the disc, the
+launcher.ini (settings), tools/doctor.py --json, Windows / CPU / GPU names, and a crash's functions and lines when the
+log has the crash handler's symbolizer commands and llvm-symbolizer / atos is installed (crash_symbols.txt). What never goes in: the disc, the
 executable or anything extracted or generated from it (generated/*.cpp), the memory card. Logs keep their last 2 MB.
 """
 import argparse
@@ -58,6 +59,45 @@ def system_info():
     return info
 
 
+def symbolize(paths):
+    """The crash handler's "[crash] file and line: llvm-symbolizer -e BIN ADDR..." lines (Linux; macOS: atos) run here,
+    so a report says which functions and lines crashed - the player's own build, whose addresses nobody else can look
+    up (GitHub issue 5 came with the commands only). '' when there is none or no symbolizer."""
+    import re
+    import shutil
+    tools = {"llvm-symbolizer": next((t for t in ["llvm-symbolizer"] + ["llvm-symbolizer-%d" % v for v in range(30, 13, -1)]
+                                      if shutil.which(t)), None),
+             "atos": shutil.which("atos")}
+    out = []
+    for path in paths:
+        try:
+            lines = tail_bytes(path).decode("utf-8", "replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            m = re.search(r"\[crash\] file and line: (llvm-symbolizer|atos) (.*)$", line)
+            if not m or not tools[m.group(1)]:
+                continue
+            # the binary's path may hold spaces: the addresses are the trailing 0x tokens, the path what precedes them
+            words = m.group(2).split(" ")
+            addrs = []
+            while words and words[-1].startswith("0x"):
+                addrs.insert(0, words.pop())
+            flag = words.pop(0) if words and words[0].startswith("-") else None  # -e (llvm-symbolizer) / -o (atos)
+            rest = " ".join(words)
+            if m.group(1) == "atos" and " -l " in rest:  # atos: -o BIN -l LOAD ADDR...
+                binary, load = rest.rsplit(" -l ", 1)
+                args = [flag, binary, "-l", load] + addrs
+            else:
+                args = ([flag] if flag else []) + [rest] + addrs
+            try:
+                r = subprocess.run([tools[m.group(1)]] + args, capture_output=True, text=True, timeout=120)
+                out.append("$ %s %s\n%s%s" % (m.group(1), m.group(2), r.stdout, r.stderr))
+            except (OSError, subprocess.SubprocessError) as e:
+                out.append("$ %s %s\n(failed: %s)\n" % (m.group(1), m.group(2), e))
+    return "\n".join(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", nargs="?")
@@ -84,7 +124,10 @@ def main():
         z.writestr("doctor.json", doctor.stdout or doctor.stderr)
         z.writestr("system.json", json.dumps(system_info(), indent=1))
         z.writestr("source.json", json.dumps(tc.source_version(), indent=1))
-    print("[report] %s (%d files): attach it to your bug report" % (out, len(files) + 3))
+        symbols = symbolize(files)
+        if symbols:
+            z.writestr("crash_symbols.txt", symbols)
+    print("[report] %s (%d files): attach it to your bug report" % (out, len(files) + 3 + (1 if symbols else 0)))
     tc.event(result="ok", path=os.path.abspath(out))
 
 
