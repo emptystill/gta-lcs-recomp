@@ -64,6 +64,12 @@ prompt) or opens a terminal with the command. `VCS_LAUNCHER_VIDEO=x11|wayland`, 
 
 ## Running
 
+**Known driver problem (GitHub issue 5, 2026-12-05).** On an AMD Radeon RX 9070 XT (RDNA4) with Mesa 26.3.1 from the
+kisak PPA, the game crashed inside `libvulkan_radeon.so` on the first game frame after the intro movies (SIGSEGV, a null
+address in the driver). Removing the PPA and going back to Ubuntu 26.04.1's own Mesa fixed it; the game runs. MangoHud
+was also loaded, but the PPA was the cause. If a crash's first frames are in the Vulkan driver, try the
+distribution's stable Mesa first.
+
 - The renderer is Vulkan (`[present] Vulkan on <GPU>` in the log). `VCS_RHI=null` draws nothing: the null backend,
   for checking the CPU side on its own.
 - **Which graphics card**: Graphics > **Graphics card** lists the cards by name, a dedicated card before an integrated

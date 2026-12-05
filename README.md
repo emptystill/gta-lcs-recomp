@@ -64,6 +64,7 @@ Or start `build\lcs.exe` directly: the build already told it where your disc is 
 |---|---|
 | `no disc image` | Put the `.iso` in the repository folder or `iso/`, or give its path after `--recompile`. |
 | `unsupported executable build` / `SLUS_214.23 not found on disc` | The disc isn't the USA release (SLUS-21423). Other regions aren't supported. |
+| Linux: the game crashes right after the intro movies, the log's crash lines in `libvulkan_radeon` (or another Vulkan driver) | A test version of Mesa (e.g. the kisak PPA) caused it: go back to your distribution's own Mesa ([docs/LINUX.md](docs/LINUX.md)). |
 | `lcs.exe` does nothing when started | It can't find the disc: put `iso=C:\path\to\your.iso` in `lcs.ini` next to `lcs.exe`. |
 | The game stops with `[guest-branch:missing-target]` in the log | A function the analysis missed: one line in `game/lcs/manual_functions.csv` ([docs/LCS.md](docs/LCS.md)). |
 
