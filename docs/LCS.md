@@ -1045,6 +1045,18 @@ his mansion (1455, -188, 55). Its script's coordinates, in order: (922, -340), t
 (437.4, -920.1, 39) and (300.9, -920.1, 46). The bridge runs along y = -920 from x 1037 (Portland) to 300 (Staunton).
 LOAD_SCENE at the Staunton end, run alone during the mission, returned normally (the frame counter went on).
 
+**Driving Mr. Leone froze at the bridge jump** (GitHub issue 6, 2026-12-05; reproduced by the user through the
+trainer's Missions page). The stall report (`<data>/logs/stall-*.txt`): no game frame for 6 s, the EE "running" with
+its cycles going on, but the PC at 0x17FFF0 (ra 0x17FCEC) in all four snapshots - a guest block run for ever. 0x17FFF0
+is the last block of `fn_0017f330` (vehicle physics), which ended at 0x180008: `tools/find_missing_functions.py` had
+taken 0x180008 - a constant or data word that happens to hold that value - for a function pointer, so the function
+was cut right after its last instruction, `bc1f` at 0x180004, and its delay slot became a function of its own. The
+recompiler gave the cut function no way on when the branch was not taken: it returned with the PC still at the
+block's start (0x17FFF0), and the scheduler ran that block again, for ever. The path is taken for one sign of a float
+at +0x28 of the vehicle - in the air, on the jump. Of the map's 5,916 functions only this one ended on a branch. The
+tool now refuses a branch's delay slot as a function start; `fn_0017f330` runs to 0x18000C with its delay slot, the
+not-taken path going on at 0x18000C. Needs a recompile (the committed function map changed).
+
 **The trainer's Missions page** (F5 > Missions; `trainer mission N` / `trainer list missions` on the control channel):
 the 70 story missions in each giver's order (`kStoryMissions` in lcs_trainer.cpp: the table index and the text key),
 titled from the game's own text by those keys - all 70 resolve (Home Sweet Home ... Cash in Kazuki's Chips). Launching

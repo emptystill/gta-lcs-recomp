@@ -73,6 +73,18 @@ def main(elf, csv_path):
             if ((x >> 16) & 31) == rt and op not in (0x2B, 0x29, 0x28, 0x3F, 0x1F):  # rt overwritten (not a store)
                 break
 
+    # A branch's delay slot is never a function's start: such a "pointer" is a constant or data that happens to hold
+    # the address, and a function cut there would end on the branch with its delay slot outside - the recompiler then
+    # left that function with the branch not taken without saying where to go on, so it ran its last block for ever
+    # (GitHub issue 6: 0x180008, the delay slot of 0x17F330's last bc1f, froze Driving Mr. Leone's bridge jump).
+    def is_branch(x):
+        op = x >> 26
+        return (op in (0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x14, 0x15, 0x16, 0x17) or op == 0x01 or
+                (op == 0 and (x & 0x3F) in (0x08, 0x09)) or (op == 0x11 and ((x >> 21) & 31) == 8))
+    slots = {v for v in found if v - 4 >= t_lo and is_branch(words[(v - 4 - t_lo) // 4])}
+    for v in sorted(slots):
+        print("[functions] 0x%08X is the delay slot of the branch before it: not a function" % v)
+    found -= slots
     new = sorted(found)
     all_starts = sorted(set(starts) | found)
     with open(OUT, "w", newline="\n") as out:
