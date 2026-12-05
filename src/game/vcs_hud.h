@@ -27,6 +27,11 @@ namespace vcs
         bool maskFromBars = false; // the bars are off screen (LCS: the PSP's top / bottom ones): made full-height strips
         uint32_t spriteUvReturn = 0x003DFFC0u;    // the sprite routine's Im2D return (the tunnel vision's quarters) ...
         uint32_t tunnelVision = 0x00323FE8u, tunnelVisionEnd = 0x0032437Cu; // ... called from in here
+        // Liberty City Stories (2026-12-05): the radar has no routine of its own to hook - it is drawn from a stretch of
+        // CHud::Draw, so its draws are known by a return address of that stretch on the guest stack; and its text is drawn
+        // in one batch per line from the font's buffer, centred lines known by where they sit. 0: not used (VCS)
+        uint32_t radarCallLo = 0u, radarCallHi = 0u; // return addresses of CHud::Draw's radar calls
+        uint32_t textBatch = 0u;                     // Im2D's return address in the font buffer's line batch
     };
     // Before installHudHooks: another game's addresses.
     void setHudLayout(const HudLayout &layout);

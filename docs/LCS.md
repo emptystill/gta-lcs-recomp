@@ -377,6 +377,23 @@ What the port does:
 **Checked** at 16:9, 1920x1080, with Screen edges: on foot, aiming, the sniper's scope (black to the edges), the
 rocket launcher, the pause menu, getting into a car. With Keep 4:3: the icon in the cluster.
 
+**The radar and subtitles moving** (2026-12-05, the user: "sometimes the radar goes to the middle and the subtitles
+move too"). The radar and centred text were known by position only, so the grouping (boxes closer than 12 px merge)
+put a long subtitle line and the radar beside it (x 26..122, y 332..431; subtitles at y 364..387) into one element:
+its centre decided whether both went to the left edge (the text moved) or the middle (the radar moved). And some lines
+the game centres right of the middle, in a rect that clears the 4:3 radar - "The Portland Chainsaw Masquerade" at
+x 226..525 - went to the right edge. Traced with `VCS_TRACE_IM2D_STACK=1` (the callers of each Im2D call):
+- The radar has no routine of its own to hook: CHud::Draw draws it itself, calls 0x241E64 (the map, 0x115AE0) to
+  0x241FA8 (0x118380), with the ring at 0x241F60 and the blips at 0x241F70. A draw with one of those return addresses
+  on the guest stack (`HudLayout::radarCallLo/Hi` 0x241E68..0x241FB0) is the radar: apart, at the left edge.
+- Text goes through the font's buffer, one Im2D call a line, returning to 0x320CF8 (`HudLayout::textBatch`; called
+  from 0x166A40 in the 2D pass). A line from there that crosses the middle of the screen with its centre within 80 px
+  of it is centred text: apart, in the middle - and with Screen edges moved to the exact middle (its vertices, int16
+  x at +8), as VCS's font hook does. Keep 4:3 draws it where the game put it. Lines aligned to a side do not cross the
+  middle and are grouped as before.
+- Checked at 16:9 with Screen edges: a free-roam PRINT_NOW of VIC7 ("The Portland Chainsaw Masquerade") beside the
+  radar - before, the line at x 226..525 anchored right; now x 170..469, centred, the radar its own left elements.
+
 
 ## Picture sharpness (2026-11-15, to look at again later)
 

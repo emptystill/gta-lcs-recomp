@@ -705,6 +705,12 @@ namespace
             hud.menuDraw = hud.loadingScreen = 0u;
             hud.radarDraw = hud.fontRender = hud.glyphBatch = 0u;
             hud.afterRadar[0] = hud.afterRadar[1] = hud.afterRadar[2] = 0u;
+            // the radar: drawn from CHud::Draw's calls at 0x241E64 (the map, 0x115AE0) .. 0x241FA8 (0x118380), known by
+            // their return addresses on the stack; the font buffer's line batch returns to 0x320CF8 (subtitles, mission
+            // text: one Im2D call a line). Traced with VCS_TRACE_IM2D_STACK (docs/LCS.md "HUD").
+            hud.radarCallLo = 0x00241E68u;
+            hud.radarCallHi = 0x00241FB0u;
+            hud.textBatch = 0x00320CF8u;
             // The scope mask (the 2D pass 0x1F6338, before CHud::Draw): two black bars through the rect fill 0x3219C0
             // (VCS 0x3E0B10, xmatch) on each of its two branches - the PSP's, above and below the 480x272 screen, so
             // they draw nothing - and the mask sprite over the whole 4:3 picture. In widescreen the world showed in the

@@ -189,6 +189,25 @@ namespace vcs
 
         uint32_t positionKey(int x, int y) { return uint32_t(uint16_t(x)) | (uint32_t(uint16_t(y)) << 16); } // whole pixels
 
+        // Liberty City Stories: a return address of CHud::Draw's radar calls on the guest stack (words right after a JAL /
+        // JALR): the draw belongs to the radar (its map tiles, ring, blips and N)
+        bool onRadarStack(const uint8_t *rdram, R5900Context *ctx)
+        {
+            const uint32_t sp = GPR_U32(ctx, 29) & 0x01FFFFFFu;
+            for (uint32_t off = 0; off < 0x600u && sp + off + 4u <= 0x02000000u; off += 4u)
+            {
+                uint32_t w;
+                std::memcpy(&w, rdram + sp + off, 4);
+                if (w < g_hl.radarCallLo || w > g_hl.radarCallHi || (w & 3u))
+                    continue;
+                uint32_t call;
+                std::memcpy(&call, rdram + w - 8u, 4);
+                if ((call >> 26) == 0x03u || ((call >> 26) == 0u && (call & 0x3Fu) == 0x09u))
+                    return true;
+            }
+            return false;
+        }
+
         void capture(uint8_t *rdram, R5900Context *ctx)
         {
             const bool maskBar = g_maskBar;
@@ -215,7 +234,7 @@ namespace vcs
             }
             else if (g_hl.glyphBatch && GPR_U32(ctx, 31) == g_hl.glyphBatch)
                 p.part = g_textCentred ? Part::CentredText : Part::Other;
-            else if (g_inRadar)
+            else if (g_inRadar || (g_hl.radarCallHi && onRadarStack(rdram, ctx)))
                 p.part = Part::Radar;
             for (uint32_t i = 0; i < n; ++i)
             {
@@ -225,6 +244,36 @@ namespace vcs
                 p.x1 = std::max<float>(p.x1, xy[0]);
                 p.y0 = std::min<float>(p.y0, xy[1]);
                 p.y1 = std::max<float>(p.y1, xy[1]);
+            }
+            // Liberty City Stories: a line from the font's buffer across the middle of the screen (subtitles, mission
+            // titles and text) is centred text: apart and in the middle. Grouped by position, a long line merged with the
+            // radar beside it and the pair went to the left edge (the text moved) or the middle (the radar moved), and a
+            // line the game centres right of the middle - in a rect that clears the 4:3 radar - went to the right edge
+            // (the user, 2026-12-05). With the radar at the screen edge (Screen edges) such a line is moved to the
+            // exact middle, as VCS's font hook does. Lines aligned to a side (the help box, the zone name) do not cross
+            // the middle and are grouped as before.
+            if (p.part == Part::Other && g_hl.textBatch && GPR_U32(ctx, 31) == g_hl.textBatch && p.x0 < 320.0f &&
+                p.x1 > 320.0f && std::fabs((p.x0 + p.x1) * 0.5f - 320.0f) <= 80.0f)
+            {
+                p.part = Part::CentredText;
+                const int shift = static_cast<int>(std::lround(320.0f - (p.x0 + p.x1) * 0.5f));
+                if (shift != 0 && g_edges.load(std::memory_order_relaxed) && !g_inMenu && !g_inLoading)
+                {
+                    for (uint32_t i = 0; i < n; ++i)
+                    {
+                        int16_t x;
+                        std::memcpy(&x, rdram + verts + i * 16u + 8u, 2);
+                        x = static_cast<int16_t>(x + shift);
+                        std::memcpy(rdram + verts + i * 16u + 8u, &x, 2);
+                    }
+                    p.x0 += static_cast<float>(shift);
+                    p.x1 += static_cast<float>(shift);
+                }
+            }
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                int16_t xy[2];
+                std::memcpy(xy, rdram + verts + i * 16u + 8u, 4);
                 g_primKeys.push_back(positionKey(xy[0], xy[1]));
             }
             g_prims.push_back(p);
