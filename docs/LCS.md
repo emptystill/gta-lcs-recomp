@@ -1064,6 +1064,18 @@ queues LOAD_AND_LAUNCH_MISSION_INTERNAL, refused while a mission runs (0x3D9C29)
 Checked: Driving Mr. Leone launched from the list plays its opening. The side jobs need their vehicles and are not
 offered yet.
 
+Started at its giver's marker, back where the player was (the user, 2026-12-05: launched from the safehouse he had to
+drive to Salvatore's first). MAIN.SCM's dispatch block 0x268B5..0x28CDF checks the player at each giver's marker
+before launching that giver's missions; the coordinates before each launch are in `kStoryMissions` (Vincenzo
+(1142, -1103), Salvatore (1379, -301), JD (908, -414), Ma (1199, -344), Maria (1129, -476), Salvatore's Staunton
+calls each their own, Ray (-111, -330), Donald Love (200, -1517), Ned (34, -1140), Shoreside (-1242, -55) /
+(-972, -187), Toshiko (310, -1373); Home Sweet Home at the start (1031, -650)). The launch script moves the player
+(and his vehicle) there first. Where he was is kept; when the mission-running byte drops (passed, failed, wasted,
+busted) the trainer waits 4 s and until he has been alive for 2 s (after Wasted the game puts him at a hospital
+first), then moves him back - "Back where you started the mission". Another mission started meanwhile cancels it.
+Checked: Driving Mr. Leone from the safehouse started at (1379, -301); Toni killed, respawned at the hospital
+(1144, -589), then back at the safehouse. `LCS_MISSION_RETURN_LOG=1` logs the states.
+
 **Handles.** The player commands take the player's index (0); the char and car commands a pool handle, index << 8 |
 the pool's flags byte (CPool::GetAt 0x112068 / 0x111FF8). The trainer computes them on the host: peds `*(0x3D5AE8)`
 {entries, flags} 0xCD0 each (the player is index 0, handle 1), vehicles `*(0x3D5AEC)` 0x780 each.

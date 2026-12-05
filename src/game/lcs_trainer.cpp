@@ -343,23 +343,85 @@ namespace
     // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
     // Vincenzo, Salvatore (Portland), JD, Ma Cipriani, Maria, Salvatore (Staunton), Ray, Donald Love, Ned Burner,
     // Salvatore (Shoreside), Donald Love (Shoreside), Toshiko - the story's 70.
+    // x, y, z: where its giver's marker is - the main script's check before it launches the mission (MAIN.SCM's
+    // dispatch block 0x268B5..0x28CDF, the coordinates before each giver's launches; docs/LCS.md "Missions")
     struct MissionDef
     {
         int index;
         const char *key;
+        float x, y, z;
     };
     constexpr MissionDef kStoryMissions[] = {
-        {9, "VIC1"},   {48, "VIC2"},  {49, "VIC3"},  {50, "VIC4"},  {51, "VIC5"},  {52, "VIC6"},  {53, "VIC7"},
-        {54, "SAL1"},  {55, "SAL2"},  {56, "SAL3"},  {57, "SAL4"},  {58, "SAL5"},  {59, "SAL6"},  {60, "SAL7"},
-        {61, "SAL8"},  {63, "JDT1"},  {64, "JDT2"},  {65, "JDT3"},  {66, "JDT4"},  {67, "JDT5"},  {68, "JDT6"},
-        {69, "JDT7"},  {70, "JDT8"},  {71, "MAC1"},  {72, "MAC2"},  {73, "MAC3"},  {74, "MAC4"},  {75, "MAC5"},
-        {76, "MAR1"},  {77, "MAR2"},  {78, "MAR3"},  {79, "MAR4"},  {80, "MAR5"},  {81, "SALS2"}, {82, "SALS1"},
-        {83, "SALS3"}, {84, "SALS4"}, {85, "SALS5"}, {86, "SALS6"}, {87, "RAYS1"}, {88, "RAYS2"}, {89, "RAYS3"},
-        {90, "RAYS4"}, {91, "RAYS5"}, {92, "DONS1"}, {93, "DONS2"}, {94, "DONS3"}, {95, "DONS4"}, {96, "DONS5"},
-        {97, "DONS6"}, {98, "DONS7"}, {99, "NEDS1"}, {100, "NEDS2"}, {101, "NEDS3"}, {102, "NEDS4"},
-        {103, "SALH1"}, {104, "SALH2"}, {105, "SALH3"}, {106, "SALH4"}, {107, "SALH5"}, {108, "DONH1"},
-        {109, "DONH2"}, {110, "DONH3"}, {111, "DONH4"}, {112, "DONH5"}, {113, "DONH6"}, {114, "TOSH1"},
-        {115, "TOSH2"}, {116, "TOSH3"}, {117, "TOSH4"},
+        {9, "VIC1", 1030.6f, -650.2f, 15.1f},
+        {48, "VIC2", 1142.0f, -1103.0f, 10.7f},
+        {49, "VIC3", 1142.0f, -1103.0f, 10.7f},
+        {50, "VIC4", 1142.0f, -1103.0f, 10.7f},
+        {51, "VIC5", 1142.0f, -1103.0f, 10.7f},
+        {52, "VIC6", 1142.0f, -1103.0f, 10.7f},
+        {53, "VIC7", 1142.0f, -1103.0f, 10.7f},
+        {54, "SAL1", 1379.0f, -301.0f, 48.5f},
+        {55, "SAL2", 1379.0f, -301.0f, 48.5f},
+        {56, "SAL3", 1379.0f, -301.0f, 48.5f},
+        {57, "SAL4", 1379.0f, -301.0f, 48.5f},
+        {58, "SAL5", 1379.0f, -301.0f, 48.5f},
+        {59, "SAL6", 1379.0f, -301.0f, 48.5f},
+        {60, "SAL7", 1379.0f, -301.0f, 48.5f},
+        {61, "SAL8", 1379.0f, -301.0f, 48.5f},
+        {63, "JDT1", 908.1f, -414.0f, 14.0f},
+        {64, "JDT2", 908.1f, -414.0f, 14.0f},
+        {65, "JDT3", 908.1f, -414.0f, 14.0f},
+        {66, "JDT4", 908.1f, -414.0f, 14.0f},
+        {67, "JDT5", 908.1f, -414.0f, 14.0f},
+        {68, "JDT6", 908.1f, -414.0f, 14.0f},
+        {69, "JDT7", 908.1f, -414.0f, 14.0f},
+        {70, "JDT8", 908.1f, -414.0f, 14.0f},
+        {71, "MAC1", 1199.0f, -344.0f, 24.0f},
+        {72, "MAC2", 1199.0f, -344.0f, 24.0f},
+        {73, "MAC3", 1199.0f, -344.0f, 24.0f},
+        {74, "MAC4", 1199.0f, -344.0f, 24.0f},
+        {75, "MAC5", 1199.0f, -344.0f, 24.0f},
+        {76, "MAR1", 1128.8f, -475.7f, 19.8f},
+        {77, "MAR2", 1128.8f, -475.7f, 19.8f},
+        {78, "MAR3", 1128.8f, -475.7f, 19.8f},
+        {79, "MAR4", 1128.8f, -475.7f, 19.8f},
+        {80, "MAR5", 1128.8f, -475.7f, 19.8f},
+        {81, "SALS2", 262.1f, -486.7f, 26.2f},
+        {82, "SALS1", 50.3f, -973.3f, 25.0f},
+        {83, "SALS3", 309.5f, 93.0f, 14.9f},
+        {84, "SALS4", 195.3f, -1406.4f, 26.5f},
+        {85, "SALS5", 241.7f, -123.4f, 21.2f},
+        {86, "SALS6", -93.2f, -510.4f, 16.0f},
+        {87, "RAYS1", -111.0f, -330.0f, 15.0f},
+        {88, "RAYS2", -111.0f, -330.0f, 15.0f},
+        {89, "RAYS3", -111.0f, -330.0f, 15.0f},
+        {90, "RAYS4", -111.0f, -330.0f, 15.0f},
+        {91, "RAYS5", -111.0f, -330.0f, 15.0f},
+        {92, "DONS1", 200.0f, -1517.0f, 25.0f},
+        {93, "DONS2", 200.0f, -1517.0f, 25.0f},
+        {94, "DONS3", 200.0f, -1517.0f, 25.0f},
+        {95, "DONS4", 200.0f, -1517.0f, 25.0f},
+        {96, "DONS5", 200.0f, -1517.0f, 25.0f},
+        {97, "DONS6", 200.0f, -1517.0f, 25.0f},
+        {98, "DONS7", 200.0f, -1517.0f, 25.0f},
+        {99, "NEDS1", 34.0f, -1140.0f, 25.0f},
+        {100, "NEDS2", 34.0f, -1140.0f, 25.0f},
+        {101, "NEDS3", 34.0f, -1140.0f, 25.0f},
+        {102, "NEDS4", 34.0f, -1140.0f, 25.0f},
+        {103, "SALH1", 1379.0f, -301.0f, 48.5f},
+        {104, "SALH2", -1242.5f, -54.5f, 56.5f},
+        {105, "SALH3", -1242.5f, -54.5f, 56.5f},
+        {106, "SALH4", -1242.5f, -54.5f, 56.5f},
+        {107, "SALH5", 1379.0f, -301.0f, 48.5f},
+        {108, "DONH1", -972.1f, -187.0f, 33.0f},
+        {109, "DONH2", -972.1f, -187.0f, 33.0f},
+        {110, "DONH3", -972.1f, -187.0f, 33.0f},
+        {111, "DONH4", -972.1f, -187.0f, 33.0f},
+        {112, "DONH5", -972.1f, -187.0f, 33.0f},
+        {113, "DONH6", -349.0f, 235.0f, 59.0f},
+        {114, "TOSH1", 310.0f, -1373.0f, 25.0f},
+        {115, "TOSH2", 310.0f, -1373.0f, 25.0f},
+        {116, "TOSH3", 310.0f, -1373.0f, 25.0f},
+        {117, "TOSH4", 310.0f, -1373.0f, 25.0f},
     };
     std::unordered_map<int, int> g_vehicleClass; // model -> class (0 car, 1 boat, 5 bike, ...)
 
@@ -369,6 +431,15 @@ namespace
         float x = 0, y = 0, z = 0;
     };
     Saved g_saved; // game thread
+    // where a mission started from the trainer took the player from, and its state: 0 none, 1 launched (waiting for
+    // the mission-running byte), 2 running, 3 ended (going back after a moment) - game thread
+    Saved g_missionReturn;
+    int g_missionReturnState = 0;
+    double missionClock()
+    {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    double g_missionEndedAt = 0.0, g_missionAliveSince = 0.0;
     std::atomic<bool> g_hasSaved{false};
 
     std::string fmt(const char *format, ...)
@@ -1235,6 +1306,46 @@ namespace lcs::trainer
         g_ready.store(running, std::memory_order_relaxed);
         g_inVehicle.store(inGame && vehicleOf(rdram, ped) != 0, std::memory_order_relaxed);
         g_missionRunning.store(inGame && rdram[kMissionRunning] != 0, std::memory_order_relaxed);
+        if (inGame && g_missionReturnState != 0) // a trainer-started mission: back where the player was when it ends
+        {
+            const bool on = rdram[kMissionRunning] != 0;
+            static int lastLogged = -1;
+            if (std::getenv("LCS_MISSION_RETURN_LOG") && lastLogged != g_missionReturnState * 2 + (on ? 1 : 0))
+            {
+                lastLogged = g_missionReturnState * 2 + (on ? 1 : 0);
+                std::fprintf(stderr, "[trainer] mission return: state %d, mission %d, still %d%c", g_missionReturnState, on ? 1 : 0,
+                             g_stillFrames, 10);
+            }
+            if (g_missionReturnState == 1 && on)
+                g_missionReturnState = 2;
+            else if (g_missionReturnState == 2 && !on)
+            {
+                g_missionReturnState = 3;
+                g_missionEndedAt = missionClock();
+            }
+            else if (g_missionReturnState == 3 && on) // another mission started meanwhile: stay
+                g_missionReturnState = 0;
+            // after "Mission passed / failed" has shown, and with the player alive again for 2 s (after "Wasted" or
+            // "Busted" the game puts him at a hospital / police station first; moved before that, he was put there
+            // anyway)
+            const uint32_t me = player(rdram);
+            const bool alive = me && rdf(rdram, me + kPedHealth) > 0.0f;
+            if (!alive)
+                g_missionAliveSince = 0.0;
+            else if (g_missionAliveSince == 0.0)
+                g_missionAliveSince = missionClock();
+            if (g_missionReturnState == 3 && missionClock() - g_missionEndedAt > 4.0 && alive && g_missionAliveSince != 0.0 &&
+                missionClock() - g_missionAliveSince > 2.0 && g_stillFrames == 0)
+            {
+                g_missionReturnState = 0;
+                const Saved back = g_missionReturn;
+                queue([back](uint8_t *ram, Scm &code, std::string &notice) {
+                    moveTo(ram, code, back.x, back.y, back.z);
+                    notice = "Back where you started the mission";
+                    return true;
+                });
+            }
+        }
         g_clockHour.store(static_cast<int>(rd32(rdram, kClockHours) & 0xFF), std::memory_order_relaxed);
         if (inGame)
             refreshNames(rdram);
@@ -1649,9 +1760,22 @@ namespace vcs::trainer
         const bool flying = toggle(FreeCamera);
         if (flying && !missionRunning()) // the mission's start is to be watched, not flown past
             setToggle(FreeCamera, false);
-        queue([index, name, flying](uint8_t *ram, Scm &code, std::string &notice) {
+        const MissionDef *def = nullptr;
+        for (const MissionDef &m : kStoryMissions)
+            if (m.index == index)
+                def = &m;
+        queue([index, name, flying, def](uint8_t *ram, Scm &code, std::string &notice) {
             if (ram[kMissionRunning])
                 return (notice = "A mission is running: finish or fail it first", false);
+            // started at its giver's marker, as walking into it would; back where the player was when it ends
+            // (passed, failed or dead: the mission-running byte drops - onFrame)
+            const uint32_t ped = player(ram);
+            const uint32_t car = vehicleOf(ram, ped);
+            const uint32_t at = car ? car : ped;
+            g_missionReturn = {true, rdf(ram, at + kPos), rdf(ram, at + kPos + 4), rdf(ram, at + kPos + 8)};
+            g_missionReturnState = 1; // waiting for the mission to start
+            if (def)
+                moveTo(ram, code, def->x, def->y, def->z + 1.0f);
             code.op(LOAD_AND_LAUNCH_MISSION_INTERNAL).i(index);
             notice = "Mission: " + name + (flying ? " (free camera off)" : "");
             return true;
