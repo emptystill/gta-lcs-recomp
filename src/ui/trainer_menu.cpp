@@ -217,6 +217,7 @@ namespace ui
                 rows.push_back(pageRow("Player", Player, "God mode, health, wanted level, money."));
                 rows.push_back(pageRow("Weapons", Weapons, "Any weapon, the cheats' weapon sets, unlimited ammo."));
                 rows.push_back(pageRow("Vehicles", Vehicles, "Spawn any car, bike or boat; repair, flip and boost the one you drive."));
+                rows.push_back(pageRow("Missions", StoryList, "Start any story mission, from wherever you are."));
                 rows.push_back(pageRow("Teleport", Teleport, "Every district of Liberty City, and a position of your own."));
                 rows.push_back(pageRow("Camera", Camera, "Fly a free camera anywhere; hide the HUD."));
                 rows.push_back(pageRow("World", World, "Time of day, weather, game speed."));

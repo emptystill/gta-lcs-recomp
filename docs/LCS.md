@@ -1045,6 +1045,13 @@ his mansion (1455, -188, 55). Its script's coordinates, in order: (922, -340), t
 (437.4, -920.1, 39) and (300.9, -920.1, 46). The bridge runs along y = -920 from x 1037 (Portland) to 300 (Staunton).
 LOAD_SCENE at the Staunton end, run alone during the mission, returned normally (the frame counter went on).
 
+**The trainer's Missions page** (F5 > Missions; `trainer mission N` / `trainer list missions` on the control channel):
+the 70 story missions in each giver's order (`kStoryMissions` in lcs_trainer.cpp: the table index and the text key),
+titled from the game's own text by those keys - all 70 resolve (Home Sweet Home ... Cash in Kazuki's Chips). Launching
+queues LOAD_AND_LAUNCH_MISSION_INTERNAL, refused while a mission runs (0x3D9C29), the free camera turned off first.
+Checked: Driving Mr. Leone launched from the list plays its opening. The side jobs need their vehicles and are not
+offered yet.
+
 **Handles.** The player commands take the player's index (0); the char and car commands a pool handle, index << 8 |
 the pool's flags byte (CPool::GetAt 0x112068 / 0x111FF8). The trainer computes them on the host: peds `*(0x3D5AE8)`
 {entries, flags} 0xCD0 each (the player is index 0, handle 1), vehicles `*(0x3D5AEC)` 0x780 each.
@@ -1395,7 +1402,7 @@ In the order agreed with the user (most likely to break play first). VCS has eac
 - [ ] **Sound**: still the emulated IOP; [x] its delay and stutter (2026-11-30, "Sound: late and stuttering"); VCS's native sound driver and the music / effects levels
   as settings (`vcs_sound`, `vcs_volume`).
 - [ ] **World options**: traffic / pedestrian density, draw distance as settings (`vcs_world_detail`).
-- [ ] **The trainer**: missions (story and side jobs). [x] The free camera (2026-11-21, "Free camera").
+- [x] **The trainer**: story missions (2026-12-05, "Missions" under "The script VM"). [ ] Side jobs. [x] The free camera (2026-11-21, "Free camera").
 - [ ] **Saves**: save / load in different places, checked.
 
 ## Tools for LCS debugging

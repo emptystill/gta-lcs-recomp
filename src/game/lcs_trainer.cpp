@@ -147,6 +147,7 @@ namespace
         LOAD_SCENE = 0x03D0,
         SET_UPSIDEDOWN_CAR_NOT_DAMAGED = 0x03F2,
         SET_CAR_FORWARD_SPEED = 0x04BF,
+        LOAD_AND_LAUNCH_MISSION_INTERNAL = 0x041C, // n: MAIN.SCM's mission n from the table at 0x65E170 (docs/LCS.md)
     };
 
     // Bytecode for one script: arguments carry a type byte (FUN_001094C8: 1 zero, 7 int8, 8 int16, 6 int32, 9 float;
@@ -336,6 +337,30 @@ namespace
     std::mutex g_namesMutex;
     uint32_t g_namesFrom = 0; // the text entries the names were built from
     std::vector<Entry> g_vehicleNames, g_landmarkNames;
+    std::vector<Entry> g_storyNames; // the story missions, titled from the game's text
+
+    // The story missions: their index in the mission table (LOAD_AND_LAUNCH_MISSION_INTERNAL's n) and their text key,
+    // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
+    // Vincenzo, Salvatore (Portland), JD, Ma Cipriani, Maria, Salvatore (Staunton), Ray, Donald Love, Ned Burner,
+    // Salvatore (Shoreside), Donald Love (Shoreside), Toshiko - the story's 70.
+    struct MissionDef
+    {
+        int index;
+        const char *key;
+    };
+    constexpr MissionDef kStoryMissions[] = {
+        {9, "VIC1"},   {48, "VIC2"},  {49, "VIC3"},  {50, "VIC4"},  {51, "VIC5"},  {52, "VIC6"},  {53, "VIC7"},
+        {54, "SAL1"},  {55, "SAL2"},  {56, "SAL3"},  {57, "SAL4"},  {58, "SAL5"},  {59, "SAL6"},  {60, "SAL7"},
+        {61, "SAL8"},  {63, "JDT1"},  {64, "JDT2"},  {65, "JDT3"},  {66, "JDT4"},  {67, "JDT5"},  {68, "JDT6"},
+        {69, "JDT7"},  {70, "JDT8"},  {71, "MAC1"},  {72, "MAC2"},  {73, "MAC3"},  {74, "MAC4"},  {75, "MAC5"},
+        {76, "MAR1"},  {77, "MAR2"},  {78, "MAR3"},  {79, "MAR4"},  {80, "MAR5"},  {81, "SALS2"}, {82, "SALS1"},
+        {83, "SALS3"}, {84, "SALS4"}, {85, "SALS5"}, {86, "SALS6"}, {87, "RAYS1"}, {88, "RAYS2"}, {89, "RAYS3"},
+        {90, "RAYS4"}, {91, "RAYS5"}, {92, "DONS1"}, {93, "DONS2"}, {94, "DONS3"}, {95, "DONS4"}, {96, "DONS5"},
+        {97, "DONS6"}, {98, "DONS7"}, {99, "NEDS1"}, {100, "NEDS2"}, {101, "NEDS3"}, {102, "NEDS4"},
+        {103, "SALH1"}, {104, "SALH2"}, {105, "SALH3"}, {106, "SALH4"}, {107, "SALH5"}, {108, "DONH1"},
+        {109, "DONH2"}, {110, "DONH3"}, {111, "DONH4"}, {112, "DONH5"}, {113, "DONH6"}, {114, "TOSH1"},
+        {115, "TOSH2"}, {116, "TOSH3"}, {117, "TOSH4"},
+    };
     std::unordered_map<int, int> g_vehicleClass; // model -> class (0 car, 1 boat, 5 bike, ...)
 
     struct Saved
@@ -653,7 +678,12 @@ namespace
             landmarks.push_back({lookup(kLandmarks[k].zoneKey, kLandmarks[k].fallback), static_cast<int>(k)});
         std::sort(landmarks.begin(), landmarks.end(), [](const Entry &a, const Entry &b) { return a.name < b.name; });
 
+        std::vector<Entry> story;
+        for (const MissionDef &m : kStoryMissions)
+            story.push_back({lookup(m.key, m.key), m.index});
+
         std::lock_guard<std::mutex> lock(g_namesMutex);
+        g_storyNames = std::move(story);
         g_vehicleNames = std::move(vehicles);
         g_vehicleClass = std::move(classes);
         g_landmarkNames = std::move(landmarks);
@@ -1024,7 +1054,14 @@ namespace
                 return reply(listReply(tr::landmarks()));
             if (w[1] == "weathers")
                 return reply(listReply(tr::weathers()));
-            return reply("error usage: trainer list vehicles|weapons|landmarks|weathers");
+            if (w[1] == "missions")
+                return reply(listReply(tr::missions(true)));
+            return reply("error usage: trainer list vehicles|weapons|landmarks|weathers|missions");
+        }
+        if (verb == "mission" && w.size() >= 2) // mission N: what the menu's Missions page runs (the mission table's index)
+        {
+            tr::launchMission(std::atoi(w[1].c_str()));
+            return reply("ok queued");
         }
         if (verb == "freecam") // the free camera as of its last update
         {
@@ -1603,7 +1640,23 @@ namespace vcs::trainer
         });
     }
 
-    void launchMission(int) { notAvailable(); }
+    // LOAD_AND_LAUNCH_MISSION_INTERNAL: what the game's own mission markers run. The mission starts where the player
+    // is and sets its scene up itself (most open with their cutscene); people it needs are made where it expects them
+    // (Driving Mr. Leone's Salvatore at his mansion).
+    void launchMission(int index)
+    {
+        const std::string name = nameOf(g_storyNames, index, fmt("Mission %d", index));
+        const bool flying = toggle(FreeCamera);
+        if (flying && !missionRunning()) // the mission's start is to be watched, not flown past
+            setToggle(FreeCamera, false);
+        queue([index, name, flying](uint8_t *ram, Scm &code, std::string &notice) {
+            if (ram[kMissionRunning])
+                return (notice = "A mission is running: finish or fail it first", false);
+            code.op(LOAD_AND_LAUNCH_MISSION_INTERNAL).i(index);
+            notice = "Mission: " + name + (flying ? " (free camera off)" : "");
+            return true;
+        });
+    }
     bool missionRunning() { return g_missionRunning.load(std::memory_order_relaxed); }
 
     void setGameSpeed(int percent)
@@ -1655,7 +1708,13 @@ namespace vcs::trainer
             out.push_back({kWeatherNames[k], static_cast<int>(k)});
         return out;
     }
-    std::vector<Entry> missions(bool) { return {}; }
+    std::vector<Entry> missions(bool story)
+    {
+        if (!story)
+            return {}; // the side jobs need their vehicles: not offered yet
+        std::lock_guard<std::mutex> lock(g_namesMutex);
+        return g_storyNames;
+    }
 
     std::vector<Notice> notices(double maxAgeSeconds)
     {
