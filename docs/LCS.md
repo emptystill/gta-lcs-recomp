@@ -179,9 +179,8 @@ Differences from VCS, and the instruction patches they needed (`game/lcs/overrid
   objects' (0x2B75A8, VCS 0x31B19C). Both 0.001 as in VCS.
 - Measured at the first mission (W for 1 s and the stop; the car accelerating 3 s): 30 fps 4.3 m / 27.6 m, 60 fps
   4.05 m / 26.9 m, 144 fps 3.5 m / 25.8 m (VCS saw sprinting 5-11% slower at 200-240 fps).
-- Not ported yet (each a VCS fix whose LCS twin is not found): the HUD's flashing on the frame counter (2D pass), the
-  wheels' rolling resistance per frame (VCS `CVehicle::ProcessWheel` + `vcs_physics_timing.cpp`: cars coast to a stop
-  faster at high frame rates - LCS has no function with VCS's constants together), cars / bikes in water, boats'
+- Not ported yet (each a VCS fix whose LCS twin is not found): the HUD's flashing on the frame counter (2D pass), (the
+  wheels' rolling resistance: done 2026-12-12, "Cars coasting above 30 fps"), cars / bikes in water, boats'
   rudder, bike lean, moving platforms, the follow cameras' automatic turn (`max(step, 1.0)`), and the per-frame
   effects (lightning...: `src/game/vcs_*_timing.cpp`; mission meters since 2026-12-12, below). `tools/stepscan.py` lists LCS's step
   comparisons to start from.
@@ -228,6 +227,33 @@ which on the PS2 was always 1/30 s.
     last entry.
 - **Switches.** `LCS_SCRIPT_TIMESTEP=0` turns it off. `LCS_SCRIPT_TIMESTEP_LOG=1` prints each site's runs and its
   unscaled vs applied amounts every 2 s. The log's `[script-timing] ... on the time step` line marks a site's first use.
+
+### Cars coasting above 30 fps (2026-12-12)
+
+At 120 fps a car let go of the gas stopped far sooner. Measured on the Callahan Bridge, 1000 -920.5 facing west: the
+trainer's car set to 30 m/s, then no input, the speed read from +0x70 on the game clock.
+
+| Vehicle | 30 fps | 120 fps | 120 fps, fixed |
+|---|---|---|---|
+| Kuruma | 52.6 m | 20.3 m | 54.0 m |
+| PCJ-600 | 61.6 m | 25.2 m | 63.0 m |
+
+- **Where.** CVehicle::ProcessWheel is **0x327C40** for cars and **0x3285A8** for bikes. Neither has VCS's constants
+  in its code. The car one was found as the big function called 4 times from one caller (0x13B810), with the same shape
+  as VCS's 0x3E6C18: the `|gas| < 0.01` test, then 200, 500 and model 169.
+- **The cause.** With no gas and no brake, the wheel's brake is `*(*0x3D0238 + 4)` / mass, applied once a frame and
+  never multiplied by the time step. That value is the handling manager's wheel friction, 0.9: GTA3's
+  `mod_HandlingManager.fWheelFriction`. The factors are:
+  - bikes: x 0.6, over mass + 200;
+  - under 500 kg: x 0.1;
+  - model 169: x 0.2.
+- **The fix** (`src/game/lcs_physics_timing.cpp`). VCS has the constant in its instructions and needed a patch of the
+  recompiled code; LCS reads it from RAM. The other 13 readers of 0x3D0238 index the handling records, not this field.
+  The two ProcessWheel hooks write the friction x min(1, step / (50/30)) before every call. The game's own value is
+  re-read if it ever changes. Active with independent timing, or original timing at 60. `LCS_PHYSICS_TIMESTEP=0` turns
+  it off.
+- **Not looked for in LCS.** VCS's other per-frame vehicle pushes: the body under a wheel, a bike's brake wobble, rotor
+  blades against the world, and the fire truck's water cannon.
 
 ### Rain above 30 fps (2026-12-12)
 
