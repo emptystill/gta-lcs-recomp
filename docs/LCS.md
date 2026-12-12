@@ -183,8 +183,51 @@ Differences from VCS, and the instruction patches they needed (`game/lcs/overrid
   wheels' rolling resistance per frame (VCS `CVehicle::ProcessWheel` + `vcs_physics_timing.cpp`: cars coast to a stop
   faster at high frame rates - LCS has no function with VCS's constants together), cars / bikes in water, boats'
   rudder, bike lean, moving platforms, the follow cameras' automatic turn (`max(step, 1.0)`), and the per-frame
-  effects (mission meters, lightning...: `src/game/vcs_*_timing.cpp`). `tools/stepscan.py` lists LCS's step
+  effects (lightning...: `src/game/vcs_*_timing.cpp`; mission meters since 2026-12-12, below). `tools/stepscan.py` lists LCS's step
   comparisons to start from.
+
+### Mission meters above 30 fps (2026-12-12)
+
+The user's report: Smash and Grab's "Leone" bar ran out too fast at high frame rates, so the mission could not be
+finished. The script VM runs each script once a frame, and some missions move a meter by a fixed amount each pass,
+which on the PS2 was always 1/30 s.
+
+- **Smash and Grab = VIC5, mission 51.** Its counter is `03C9 DISPLAY_ONSCREEN_COUNTER_WITH_STRING $0FA6, 1 (bar),
+  'VIC5_H'` (+0x12BF). VIC5_H is "Leone" in the disc's GXT (`build/analysis/ENGLISH.GXT`). While one of five peds
+  ($0F67..$0F6B, `011D` each) lives, the subroutine at +0x14FF goes to +0x1595: `$0FA7 += 1`, `IF $0FA7 > 5`,
+  `$0FA6 -= 1`, `$0FA7 = 0`. In the game it runs every 6th frame: 20 times a second at 120 fps. Measured hidden (the
+  trainer's mission launch, the bar sampled each second):
+  - 120 fps: 3.4 points a second, empty in 30 s.
+  - With the fix: 0.84 points a second, the PS2's 0.83 (5 passes a second, -1 per 6), about 2 minutes.
+- **Rollercoaster Ride = SAL4, mission 57.** Its counter is $0F7D, 'SAL4_C2' = "Susto" (fear). It uses frame counters:
+  - Below speed 14: `$0F7F += 1` (+0x1BD8), -1 fear every 21.
+  - Above speed 23: `$0F7E += 1` (+0x1BF1), +1 every 16.
+  - In the air: `$0F7D += 1` (+0x1C80) every frame.
+
+  At high frame rates the fear rose and fell faster with the same driving. Read from the script, not played.
+- **How they were found.** Scratchpad scans of `build/analysis/lcs_scm/MAIN.SCM` (the mission table is at file offset
+  0x648A; a mission's code runs from `table[n] + 8`):
+  - every on-screen counter (`03C9` / `0155` on a global) and each arithmetic write to it;
+  - the frame-counter pattern `X += c; IF X > N`;
+  - small float constants added each pass.
+
+  Most hits are clocks (hour > 23, minute > 59), timer-gated changes (DONH2's meter moves only after
+  `IF TIMERB > 111`) or damage events (SAL4's +3 when the car's health drops by more than 7). Leads not read to the
+  end: SALS6's cruise speed ±0.25 a pass, SAL4 $0F73 and SAL8 $0F73 (an action every 300 / 5 passes), MAR4 $0F78,
+  DONS7 $0FC0, JDT6 $0FD6 -= 0.05.
+- **The fix** (`src/game/lcs_script_timing.cpp`): LCS's VM is GTA3's, and commands 0..99 are one function, 0x10A9A0
+  (a0 the script, a1 the command, the IP past the opcode). Its jump table at 0x3A6320 points into the function itself:
+  08 / 0C add / subtract a constant to a global int, 09 / 0D a global float, 0A / 0E a local int, 0B / 0F a local
+  float. The hook looks at 0x08..0x0F only. At a listed site it checks the opcode and operands, scales the amount by
+  `ms_fTimeStep / (50/30)` (integer counters keep the fraction) and moves the IP on. Active with independent timing,
+  or original timing at 60; never at 30. Supporting facts:
+  - The loaded mission starts at IP `*(0x3D9C24)`: LOAD_AND_LAUNCH (0x268084) copies it to ScriptSpace + that, and
+    GOTO's negative targets are relative to it.
+  - Variables (0x1098D8): 0x0A / 0x0B are TIMERA / TIMERB (locals 104 / 105, +0x200 / +0x204). 0x0C + n is local n
+    from the frame (+0x208). Globals are at ScriptSpace + 4 × index. An array index out of range is clamped to the
+    last entry.
+- **Switches.** `LCS_SCRIPT_TIMESTEP=0` turns it off. `LCS_SCRIPT_TIMESTEP_LOG=1` prints each site's runs and its
+  unscaled vs applied amounts every 2 s. The log's `[script-timing] ... on the time step` line marks a site's first use.
 
 ### Above 30 fps: particles (2026-11-17)
 
@@ -1521,8 +1564,8 @@ own menu, the rest in the launcher's Game sheet):
 In the order agreed with the user (most likely to break play first). VCS has each of these; on LCS none is done.
 
 - [ ] **Above 30 fps**: what counts frames instead of time - [x] particles (2026-11-17, "Above 30 fps: particles"),
-  effects (`vcs_effects_timing`: lightning, clouds, shake, ped fade...), mission bars and timers
-  (`vcs_script_timing`), physics / music timing, the scripted cutscenes stuck on "Loading..." at 60 fps
+  effects (`vcs_effects_timing`: lightning, clouds, shake, ped fade...), [x] mission meters (2026-12-12, "Mission
+  meters above 30 fps": Smash and Grab, Rollercoaster Ride; the rest of the survey's leads unread), physics / music timing, the scripted cutscenes stuck on "Loading..." at 60 fps
   (`vcs_script_fixes`). Expected to break missions as the user goes on.
 - [x] **The pause menu with the mouse and keyboard** (2026-11-17, `lcs_frontend`): Enter / Escape, tabs by click,
   the wheel and the buttons in pages, the map's zoom. Still to do: hovering a page's options, sliders by dragging,
