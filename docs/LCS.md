@@ -1579,6 +1579,16 @@ In the order agreed with the user (most likely to break play first). VCS has eac
 - [x] **The trainer**: story missions (2026-12-05, "Missions" under "The script VM"). [ ] Side jobs. [x] The free camera (2026-11-21, "Free camera").
 - [ ] **Saves**: save / load in different places, checked.
 
+The user's next list (2026-12-12), in their order:
+
+- [ ] **The mouse in the save screen** (saving a game): hover / click as in the load list ("The pause menu with the
+  mouse").
+- [ ] **Trainer: Toni's clothes**, changed at any time, and **saving anywhere**.
+- [ ] **The rain**: check whether it looks as on the PS2 or is a frame-rate bug (particles / effects on the time step).
+- [ ] **Reorganise the pause menu** (the Quit game row, commit ffff948, waits for this).
+- [ ] **A start menu like San Andreas'**: see whether one can be added.
+- [ ] **Distant textures**: in some areas they load late or not at all when passing by (streaming).
+
 ## Tools for LCS debugging
 
 - `tools/xglobal.py --vcs-lcs 0xADDR...`: a VCS global's LCS address, from the code around its uses (votes).
