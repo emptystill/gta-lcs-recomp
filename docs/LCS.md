@@ -393,6 +393,13 @@ x 226..525 - went to the right edge. Traced with `VCS_TRACE_IM2D_STACK=1` (the c
   middle and are grouped as before.
 - Checked at 16:9 with Screen edges: a free-roam PRINT_NOW of VIC7 ("The Portland Chainsaw Masquerade") beside the
   radar - before, the line at x 226..525 anchored right; now x 170..469, centred, the radar its own left elements.
+- **The ammo count and a mission bar's label at the left edge** (2026-12-11, the user's screenshot in a mission: "140-30"
+  away from the weapon icon, "Leone" away from its bar): with a subtitle up, the text flushed after it was taken for
+  the radar - the stack scan found the radar's return addresses still in the callers' frames - and anchored left.
+  Reproduced hidden (16:9, Screen edges, the SMG, a PRINT_NOW): the ammo at x 563..599 traced `part 1` (radar).
+  Now the font's batch (return 0x320CF8) is never the radar (LCS's radar draws no text), and anything the stack scan
+  marks as radar wholly right of x 420 is not it either (the map tiles reach x 410). After: the ammo joins the
+  clock / weapon / money cluster (`part 0 -> right`), the help box left, the subtitle centred.
 
 
 ## Picture sharpness (2026-11-15, to look at again later)
@@ -1591,3 +1598,4 @@ In the order agreed with the user (most likely to break play first). VCS has eac
   characters drawn natively (~30% more frames in dense views) - "Stable frame rate".
 - 2026-12-11: the pause menu's rows with the mouse - hover selects, click acts, the wheel steps values.
 - 2026-12-11: Quit game in the pause menu's Game page.
+- 2026-12-11: the ammo count / a mission bar's label no longer go to the left edge with a subtitle up.

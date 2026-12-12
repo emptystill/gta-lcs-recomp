@@ -220,6 +220,7 @@ namespace vcs
             if (n == 0u || n > 1024u || verts + n * 16u > 0x02000000u)
                 return;
             Prim p{1e9f, 1e9f, -1e9f, -1e9f, static_cast<uint32_t>(g_primKeys.size()), n, g_inMenu || g_inLoading};
+            bool byStack = false; // the radar known by its return addresses on the stack (not its own hook)
             if (maskBar)
                 p.part = Part::MaskBar;
             else if (g_hazeFill && g_hl.spriteUvReturn && GPR_U32(ctx, 31) == g_hl.spriteUvReturn)
@@ -234,8 +235,15 @@ namespace vcs
             }
             else if (g_hl.glyphBatch && GPR_U32(ctx, 31) == g_hl.glyphBatch)
                 p.part = g_textCentred ? Part::CentredText : Part::Other;
-            else if (g_inRadar || (g_hl.radarCallHi && onRadarStack(rdram, ctx)))
+            // (Liberty City Stories: the font's batch is never the radar's - the radar draws no text. The stack scan
+            // found the radar's return addresses left in the callers' frames when text was flushed with a subtitle
+            // up, and the ammo count and a mission bar's label went to the left edge: the user, 2026-12-11.)
+            else if (g_inRadar || (g_hl.radarCallHi && !(g_hl.textBatch && GPR_U32(ctx, 31) == g_hl.textBatch) &&
+                                   onRadarStack(rdram, ctx)))
+            {
                 p.part = Part::Radar;
+                byStack = !g_inRadar;
+            }
             for (uint32_t i = 0; i < n; ++i)
             {
                 int16_t xy[2];
@@ -245,6 +253,9 @@ namespace vcs
                 p.y0 = std::min<float>(p.y0, xy[1]);
                 p.y1 = std::max<float>(p.y1, xy[1]);
             }
+            // (the stack scan again: the radar's map tiles reach x 410 at most - anything wholly right of that is not it)
+            if (byStack && p.x0 > 420.0f)
+                p.part = Part::Other;
             // Liberty City Stories: a line from the font's buffer across the middle of the screen (subtitles, mission
             // titles and text) is centred text: apart and in the middle. Grouped by position, a long line merged with the
             // radar beside it and the pair went to the left edge (the text moved) or the middle (the radar moved), and a
