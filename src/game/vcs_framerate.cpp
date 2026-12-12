@@ -62,6 +62,7 @@ namespace vcs
         }
 
         std::atomic<int> g_timing{static_cast<int>(Timing::Original)};
+        std::atomic<bool> g_lowLatencyPacing{false}; // Display > Frame pacing (setLowLatencyPacing)
         std::atomic<int> g_cap{30};
         PS2Runtime::RecompiledFunction g_origTicks = nullptr, g_origEnsure = nullptr, g_origWait = nullptr, g_origTwoD = nullptr,
                                            g_origUpdate = nullptr;
@@ -327,7 +328,8 @@ namespace vcs
                 std::fprintf(stderr, "[framerate] cap %.2f fps (%s timing)\n", fps, independent() ? "independent" : "original");
             platform::setFrameRate(independent() ? (fps > 0.0 ? std::max(60.0, fps) : 1000.0) : 60.0);
             // the host runs at the cap: its frames can pace the game's (docs/vcs-reference/PERFORMANCE.md 19)
-            ps2SetHostPacedFrames(independent() && (fps <= 0.0 || fps >= 60.0) && !forcedStepFps());
+            ps2SetHostPacedFrames(g_lowLatencyPacing.load(std::memory_order_relaxed) && independent() && (fps <= 0.0 || fps >= 60.0) &&
+                                  !forcedStepFps());
         }
     }
 
@@ -340,6 +342,12 @@ namespace vcs
     }
 
     Timing timing() { return static_cast<Timing>(g_timing.load(std::memory_order_relaxed)); }
+
+    void setLowLatencyPacing(bool on)
+    {
+        g_lowLatencyPacing.store(on, std::memory_order_relaxed);
+        applyPresentRate();
+    }
 
     void setFrameCap(int fps)
     {

@@ -602,6 +602,25 @@ namespace
         s.onChange = [](int v) { present::setPresentMode(v); };
         settings::add(s);
 
+        // docs/LCS.md "Stable frame rate": host-paced frames held a frame that took longer to build than a host frame
+        // (LCS at a 120 cap: ~14 ms from the game to the window) to the next one - 8.3 / 16.7 ms frames, 80 fps where
+        // the game made 120. Smooth is the default (the user's play session, 2026-12-11: 120 steady).
+        s = {};
+        s.key = "display.pacing";
+        s.page = "Display";
+        s.section = "Frame rate";
+        s.label = "Frame pacing";
+        s.help = "Smooth: each frame starts as soon as the game is ready, so the frame rate holds at the cap. Low input "
+                 "delay: frames start with the monitor's frames on input read just before - about one frame less delay, "
+                 "but where a frame takes longer than that to make, every other one waits a whole frame (drops and "
+                 "stutter at high caps).";
+        s.type = Type::Choice;
+        s.choices = {{"Smooth", 0}, {"Low input delay", 1}};
+        s.defaultValue = 0;
+        s.env = "VCS_FRAME_PACING";
+        s.onChange = [](int v) { vcs::setLowLatencyPacing(v != 0); };
+        settings::add(s);
+
         s = {};
         s.key = "display.fps_counter";
         s.page = "Display";

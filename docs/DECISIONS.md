@@ -91,3 +91,17 @@ The user does not want anything of the VCS port in what the player sees. The set
   (docs/LCS.md "Our settings in the pause menu"); everything else, the restart-only settings among them, is the
   launcher's. The F2 menu stays in the code, off by default (`ui.f2_menu`), for whoever turns it on.
 
+## 2026-12-11: frame pacing Smooth by default
+
+Host-paced frames (the VCS port's default since 2026-10-30, for input delay) drop every other frame when a frame takes
+longer from the game to the window than a host frame - LCS's dense views at a 120 cap: 80 fps with stutter. The
+user's play session without it held 120 for 28 minutes at the worst spot. Stable frames were the user's goal ("la idea
+es garantizar la tasa de fps estable"), so Smooth (the game's own deadline) is the default and host pacing is the
+setting's **Low input delay** (about one frame less delay, docs/LCS.md "Stable frame rate"). Three runtime fixes that
+would keep both were tried and dropped (same section).
+
+## 2026-12-11: native characters, not bit-exact
+
+LCS's skinned peds drawn natively differ from the VU1 in the last bits of texture coordinates and depth (~200 of 3M
+packets; screen positions exact). Kept on for ~30% more frames in dense views, with `PS2X_HLE_LCS_LIT=0` back to the
+VU1 - rule 1's switch; the difference is invisible.

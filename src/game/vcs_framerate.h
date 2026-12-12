@@ -47,4 +47,9 @@ namespace vcs
     // The pre-independence switch: 60 = setFrameCap(60), else 30.
     void setFrameRate60(bool on);
     bool frameRate60();
+
+    // Display > Frame pacing (docs/LCS.md "Stable frame rate"): low input delay = the host's frames start the game's
+    // (host-paced, docs/vcs-reference/PERFORMANCE.md 19); off = the game keeps its own deadline - a frame that takes
+    // longer to build than a host frame is then not held to the next one. Any thread.
+    void setLowLatencyPacing(bool on);
 }

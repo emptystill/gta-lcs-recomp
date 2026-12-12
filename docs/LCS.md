@@ -1271,6 +1271,42 @@ draws, one far building more at 200%: the city's buildings are not scaled by it 
 setting goes 100% to 200%. Above 100% traffic / pedestrians need VCS's guards (the pools' free slots, cars removed in
 view): not yet, so those go 25% to 100%.
 
+## Stable frame rate (2026-12-11)
+
+The user caps at 120 on a 180 Hz monitor; looking south from the Saint Mark's safehouse the game fell to ~80 fps
+with visible stutter. A recorded play session (`session.py` in the scratchpad: the perf CSV plus position, camera
+and stage times every 0.5 s; `build/session/play2`) showed the frame times **bimodal: 8.3 ms or 16.7 ms**, never in
+between, while every stage stayed under 8.3 ms (render worker 7.4, GS stage 6.4, game 3.1 in the slow samples).
+
+Cause: host-paced frames (docs/vcs-reference/PERFORMANCE.md 19). The host's frame starts the game's, and a tick that
+finds a frame "on its way" besides the one about to be shown takes it for a backlog and starts nothing. In LCS's dense
+views a frame takes longer from the game to the window than one host frame at 120 (game, render worker, GS stage in
+sequence), so two frames are in flight in the steady state, and every other tick was dropped.
+
+- **The user's second session with host pacing off** (`PS2X_HOST_PACED=0`, `build/session/play3`, 28 minutes at
+  that spot): 120 fps throughout; 99.9% of frames 8.8 ms or less, none at 16.7 (before: p10 78, p50 82 there).
+- Hidden runs rarely show it (the hidden window's frames are shorter); once, at a 120 cap paced: 10% of frames at
+  16 ms, 109 fps; unpaced the same spot 120, p99 8.6 ms.
+- The cost, `PS2X_RHI_STATS=1` (input to the frame taken by the window): 120 cap paced ~8.5-11 ms, unpaced ~16.7;
+  60 cap ~one host frame more unpaced as well.
+- Tried and dropped (runtime, reverted): counting only frames ready for the window as a backlog (a standing one-frame
+  backlog at every cap: +8 ms); allowing as many frames in flight as the frame's build spans host frames (the build is
+  measured to "ready", and a backlog makes the GS stage wait for queue room, which inflates it - the backlog then
+  keeps itself); a deferred mode after two dropped ticks in 16 (switched on and off 118 times in a minute at 120 and
+  added 16 ms frames). A right answer needs the pipeline's own latency without its waits; not measurable here yet.
+
+**Display > Frame pacing** (`display.pacing`, `VCS_FRAME_PACING`, `vcs::setLowLatencyPacing`): **Smooth** (the
+default) - the game keeps its own deadline; **Low input delay** - host-paced as before. In the launcher's settings
+(the F2 menu is off).
+
+**Characters native** (`vcs_hle_world.cpp`, LCS's lit image 0x0C4C7561EE07D961): the skinned peds' stage table 0x16
+drawn natively like VCS's. LCS's skinning stage (0x2d28) has no short path: it always runs the software-pipelined
+loop with the count raised to 6, so the padding vertices are skinned, written back and clip-tested skinned
+(`skinCount`). `PS2X_HLE_VERIFY=1` at Saint Mark's: without it 2.51M fast packets all exact; with it 3.03M, ~200 off
+in the last bits of STQ (3-8 ulp) and 1 in 2^24 of depth - the pipelined loop's operation order, not reproduced;
+screen x / y exact, nothing visible. Uncapped at the slow spot (1440p, no MSAA, two runs each): **116 / 125 -> 164 /
+159 fps**. `PS2X_HLE_LCS_LIT=0` puts that image back on the VU1.
+
 ## Sound: late and stuttering (2026-11-30)
 
 The user: the sound comes late, and sometimes it sounds stuck. LCS's sound is the emulated IOP's SPU2, mixed into the
@@ -1532,3 +1568,5 @@ In the order agreed with the user (most likely to break play first). VCS has eac
   ("Trainer").
 - 2026-11-16: the trainer's other pages (player, vehicles, teleports, world) through the game's script VM, found
   for it ("The script VM").
+- 2026-12-11: frame pacing as a setting (Smooth by default: 120 held where host pacing dropped to 80); the
+  characters drawn natively (~30% more frames in dense views) - "Stable frame rate".

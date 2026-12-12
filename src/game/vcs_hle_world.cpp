@@ -218,6 +218,8 @@ namespace
     }
 
     // ---- lit / skinned models: stage table 0x16 (0x5a5 skin, 0x0da, 0x4ff light, 0x2b6 kick), lit-pass code --------
+    bool g_litLcsImage = false; // the resident lit image is Liberty City Stories' (litCodeResident)
+
     bool litCodeResident(const uint8_t *code, uint64_t generation)
     {
         static uint64_t checkedGeneration = ~0ull;
@@ -230,7 +232,16 @@ namespace
         for (const auto &r : ranges)
             h = fnv(code, r[0], r[1], h);
         checkedGeneration = generation;
-        resident = h == 0x1B498A6A0D9BD196ull;
+        // Liberty City Stories' image (2026-12-11): the same routines but its skinning stage (0x2d28), which has no
+        // short path - VCS's packets of at most 6 vertices take a plain loop, LCS's go through the software-pipelined
+        // loop VCS uses for longer ones, the count raised to 6: the padding vertices are skinned and written back too,
+        // and the clip test reads them skinned (skinCount). Not bit-exact (PS2X_HLE_VERIFY=1, Saint Mark's, 3.0M packets:
+        // ~200 off): the last 3 bits of STQ and 1 in 2^24 of depth in some vertices - the pipelined loop's operation
+        // order, not reproduced; screen x / y exact. ~30% more frames there (docs/LCS.md "Stable frame rate").
+        // PS2X_HLE_LCS_LIT=0: that image on the VU1
+        static const bool lcsImage = !(std::getenv("PS2X_HLE_LCS_LIT") && *std::getenv("PS2X_HLE_LCS_LIT") == '0');
+        resident = h == 0x1B498A6A0D9BD196ull || (lcsImage && h == 0x0C4C7561EE07D961ull);
+        g_litLcsImage = resident && h != 0x1B498A6A0D9BD196ull;
         return resident;
     }
 
@@ -276,13 +287,16 @@ namespace
         return lp.count != 0u && lp.count <= 256u;
     }
 
+    // the vertices the skinning stage runs over: the packet's, or at least 6 with Liberty City Stories' image
+    uint32_t skinCount(const LitPacket &lp) { return g_litLcsImage ? std::max(lp.count, 6u) : lp.count; }
+
     // stage 0x5a5 (0x2d28): 4-bone skinning, in the VU's operation order (the scalar reference for skin below)
     void skinScalar(const uint8_t *vu, LitPacket &lp)
     {
         const uint32_t mask = static_cast<uint32_t>(loadI(vu, 0xA8).v[1]);
         const Vec4 scale = loadF(vu, 42), offset = loadF(vu, 43);
         const float inv128 = bitsToFloat(0x3C000000u);
-        for (uint32_t i = 0; i < lp.count; ++i)
+        for (uint32_t i = 0; i < skinCount(lp); ++i)
         {
             const Vec4 pi = itof(loadI(vu, lp.posBase + i)), ni = itof(loadI(vu, lp.nrmBase + i));
             const IVec4 wi = loadI(vu, lp.wBase + i);
@@ -336,7 +350,7 @@ namespace
         const __m128 scale = q(42), offset = q(43), one = _mm_set1_ps(1.0f);
         const __m128 inv128 = _mm_set1_ps(bitsToFloat(0x3C000000u));
         const __m128 offsetTimesOne = _mm_mul_ps(offset, one);
-        for (uint32_t i = 0; i < lp.count; ++i)
+        for (uint32_t i = 0; i < skinCount(lp); ++i)
         {
             const __m128 pi = _mm_cvtepi32_ps(qi(lp.posBase + i)), ni = _mm_cvtepi32_ps(qi(lp.nrmBase + i));
             const IVec4 wi = loadI(vu, lp.wBase + i);
@@ -399,7 +413,7 @@ namespace
         for (uint32_t i = 0; i < std::max(lp.count, 6u); ++i)
         {
             Vec4 pos;
-            if (i < lp.count)
+            if (i < skinCount(lp)) // (LCS: the padding vertices skinned too)
                 pos = {{lp.pos[i][0], lp.pos[i][1], lp.pos[i][2], 1.0f}};
             else
                 pos = loadF(vu, lp.posBase + i); // padding vertices: whatever the buffer holds
@@ -2264,8 +2278,8 @@ namespace
         ++g_nativeLit.packets;
         skin(vu, lp);
         // the skinning stage writes the skinned position (xyz) and normal (xyz) back over its inputs; a later pass
-        // over the same buffer (stage table 0x13) reads them
-        for (uint32_t i = 0; i < lp.count; ++i)
+        // over the same buffer (stage table 0x13) reads them (LCS: the padding vertices too)
+        for (uint32_t i = 0; i < skinCount(lp); ++i)
         {
             std::memcpy(vu + ((lp.posBase + i) & (kQwords - 1u)) * 16u, lp.pos[i], 12);
             std::memcpy(vu + ((lp.nrmBase + i) & (kQwords - 1u)) * 16u, lp.nrm[i], 12);
