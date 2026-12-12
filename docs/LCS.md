@@ -1447,6 +1447,8 @@ state, found by RAM dumps across pages and before / during / after the menu:
   centred row (alignment 3: Load Game, Screen position...) and **right** on a row with a value (alignment 2: options
   and bars - Cross does nothing on them); the wheel over a value row steps it (up right, down left), elsewhere it
   moves the selection as before; a click off the rows does nothing. Pages without rows (map, brief, stats) as before.
+  The same table drives the screens a page opens: the save list (screen 58: slots at y 70..175, 15 apart, then
+  Cancel) and its confirmation (28: No / Yes) - a save loaded with the mouse alone, checked hidden.
   Checked hidden: hover on Display / Game rows, Subtitles / Radar mode / Widescreen HUD by click, Brightness and the
   radio volume one segment a wheel notch. (The station on the Audio page also changes when the radio volume does,
   with the keys too: the game's own.) `menurows` prints the page's table.
@@ -1472,7 +1474,8 @@ sheet otherwise). The menu is the series' classic frontend (GTA III / VC's CMenu
   Widescreen `gp+0x1c9a`, Radar mode `0x3d08f8`...) and draws it at the row's x + 12. An action the switch doesn't know
   draws its label only. Brightness (0x0D), Music (0x0E), SFX (0x0F) draw bars further down (`sVar3 == 0xd/0xe/0xf`).
 - **Input, `FUN_00340b80`** (ProcessUserInput): the manager (`piVar16`) +0x588 the screen, **+0x58C the selected
-  row**; up / down skip rows whose action is **0 or 0x19** (labels); left / right / Cross switch on the action - an
+  row**; up / down skip label rows - **0 and 1** as seen in play (2026-12-11: the save list's title is 1 and skipped, its slots are
+  0x19 and visited; this line said 0 / 0x19 before); left / right / Cross switch on the action - an
   unknown action does nothing.
 - So a row of our own is possible: a free slot of a screen's table (guest RAM, written at boot), its text through the
   GXT lookup, its left / right handled by `lcs_frontend` (it knows the screen and row from the manager). Its value has

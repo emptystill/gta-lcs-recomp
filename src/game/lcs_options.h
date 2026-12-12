@@ -18,7 +18,7 @@ namespace lcs::options
     void onHostFrame();                                   // main thread: the changes asked for, applied
 
     // The page the menu shows, as its screen table has it (lcs_frontend's mouse; game thread): the screen (+0x588 of
-    // the menu's manager), the selected row (+0x58C) and the 15 rows - action (0 / 0x19: a label the cursor skips), x / y
+    // the menu's manager), the selected row (+0x58C) and the 15 rows - action (0, 1: a label the selection skips), x / y
     // in the PSP's 480 x 272 units, alignment. False outside a page, or before the menu's input first ran.
     struct MenuRow
     {

@@ -99,7 +99,8 @@ namespace lcs::frontend
         // The row of the page under the cursor, from the menu's own screen table (lcs::options::menuPage; docs/LCS.md "The
         // pause menu with the mouse"): rows are at the table's x, y in PSP units, drawn at x * 4/3, 8 + y * 5/3 of the
         // 640 x 448 picture (measured on the Display and Controls pages). A row's band reaches halfway to its neighbours,
-        // 16 pixels at most each way; labels (action 0 / 0x19) are skipped. -1: none, or the page has no rows to select.
+        // 16 pixels at most each way; labels (action 0, 1: the save list's title) are skipped -
+        // the save slots are 0x19 rows, which the selection does visit. -1: none, or the page has no rows to select.
         // `hasRows`: the page has rows the cursor can select; `valueRow`: the row has a value beside its label (alignment
         // 2: an option or a bar, which left / right change - Cross does nothing on them).
         int rowAt(float x, float y, int &selected, bool &hasRows, bool &valueRow)
@@ -115,7 +116,7 @@ namespace lcs::frontend
             int n = 0;
             for (int r = 0; r < 15; ++r)
             {
-                live[r] = rows[r].action != 0 && rows[r].action != 0x19 && rows[r].y < 272;
+                live[r] = rows[r].action > 1 && rows[r].y < 272;
                 cy[r] = 8.0f + rows[r].y * (5.0f / 3.0f);
                 n += live[r] ? 1 : 0;
             }
