@@ -1244,6 +1244,33 @@ steady. `spin.py` (scratchpad: Toni still, the camera in 16 directions for 2 s e
 - Not the monitor: at 180 Hz with vsync, a cap of 120 alternates 1 and 2 refreshes a frame (5.5 / 11 ms) - only 180,
   90, 60 pace evenly; with VRR (vsync "Off, allow tearing") any cap does.
 
+## Density and draw distance (2026-12-11)
+
+The user asked whether the traffic and pedestrians were LCS's own or VCS's: LCS's own - VCS's module
+(`vcs_world_detail.cpp`) is installed from the VCS-only override block, and none of its functions match LCS's code
+(xmatch: the spawners, the car removal, CWorld::Remove - 0 of 7). `src/game/lcs_world.cpp` does it for LCS, found from the
+script commands that set the densities:
+
+| What | LCS | How |
+|---|---|---|
+| CarDensityMultiplier | `$gp - 0x1850` = 0x3D56A0 | SET_CAR_DENSITY_MULTIPLIER 0x01F0: the 0x195 block (0x20A4A0, jump table 0x3B80C0) case at 0x20C258 |
+| PedDensityMultiplier | `$gp + 0xDEC` = 0x3D7CDC | SET_PED_DENSITY_MULTIPLIER 0x03E3: the 0x389 block (0x228618, table 0x3B8EA0) case at 0x22AA24 |
+| Car spawner | 0x212A08 | the only reader of CarDensityMultiplier; times the zone's density (+0x150) and **0.8 at 0x3D9214** (VCS 0.7), read nowhere else |
+| Ped spawner | 0x2ED880 | the only reader of PedDensityMultiplier; its other factors are constants in its code |
+| LODDistMultiplier | TheCamera + 0x170 | CCamera::Process 0x28FAC8 at 0x291A8C: 70 / FOV, more above 55 m, at most 2, copied to +0x174 (GenerationDistMultiplier), then times **1.0 at 0x3D7578** (VCS 0x4887F8), read nowhere else |
+
+Enhancements > World: **Traffic density** scales 0x3D9214 (every script's density the same way, 0 stays 0, never saved);
+**Pedestrian density** scales PedDensityMultiplier on the ped spawner's entry only, the script's value put back at the
+frame kick (missions and saves see their own); **Draw distance** scales 0x3D7578. `lcsworld` on the control channel
+prints the settings, the factors and the pools in use; `LCS_WORLD=0` writes and hooks nothing.
+
+Measured at Saint Mark's towards the centre (1440p, no MSAA, a 240 cap, 40 s to settle): original 79 / 86 fps, 54 cars
+and 24-29 peds in use; traffic and pedestrians at 25% **111 fps**, 44 cars (the parked and mission ones stay) and 7
+peds; draw distance 50% 84 fps with the same draws. From the Callahan Bridge 50 / 100 / 200% drew the same 1,422
+draws, one far building more at 200%: the city's buildings are not scaled by it and the fog bounds the view, so the
+setting goes 100% to 200%. Above 100% traffic / pedestrians need VCS's guards (the pools' free slots, cars removed in
+view): not yet, so those go 25% to 100%.
+
 ## Sound: late and stuttering (2026-11-30)
 
 The user: the sound comes late, and sometimes it sounds stuck. LCS's sound is the emulated IOP's SPU2, mixed into the
@@ -1442,7 +1469,8 @@ In the order agreed with the user (most likely to break play first). VCS has eac
   to do: words in the help text ("joystick analógico izquierdo") are the game's.
 - [ ] **Sound**: still the emulated IOP; [x] its delay and stutter (2026-11-30, "Sound: late and stuttering"); VCS's native sound driver and the music / effects levels
   as settings (`vcs_sound`, `vcs_volume`).
-- [ ] **World options**: traffic / pedestrian density, draw distance as settings (`vcs_world_detail`).
+- [x] **World options** (2026-12-11, "Density and draw distance"): traffic / pedestrian density 25-100%, draw distance
+  100-200%. [ ] Above 100% density (the pool guards).
 - [x] **The trainer**: story missions (2026-12-05, "Missions" under "The script VM"). [ ] Side jobs. [x] The free camera (2026-11-21, "Free camera").
 - [ ] **Saves**: save / load in different places, checked.
 

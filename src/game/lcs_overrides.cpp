@@ -10,6 +10,7 @@
 #include "game/lcs_prompts.h"
 #include "game/lcs_trainer.h"
 #include "game/lcs_weapons.h"
+#include "game/lcs_world.h"
 #include "game/vcs_display.h"
 #include "game/vcs_hud.h"
 #include "platform/platform.h"
@@ -275,6 +276,7 @@ namespace
         vcs::onFrameKick();
         lcs::prompts::onFrameKick(rdram); // the button prompts' textures and context to the renderer (game/lcs_prompts.h)
         lcs::options::onFrameKick(rdram); // our settings' rows in the pause menu's table (game/lcs_options.h)
+        lcs::world::onFrameKick(rdram); // traffic / ped density, draw distance (game/lcs_world.h)
         g_origFrameKick(rdram, ctx, runtime);
     }
 
@@ -729,6 +731,7 @@ namespace
                 runtime.replaceFunction(kFrameKick, &frameKick);
         }
         lcs::weapons::install(runtime); // the detonator's weapon switch (game/lcs_weapons.h)
+        lcs::world::install(runtime); // traffic / ped density, draw distance (game/lcs_world.h)
         lcs::prompts::install(runtime); // button prompts by device (game/lcs_prompts.h)
         lcs::frontend::install(runtime); // the pause menu with Enter / Escape and the mouse (game/lcs_frontend.h)
         lcs::options::install(runtime); // our settings as rows of the pause menu (game/lcs_options.h)

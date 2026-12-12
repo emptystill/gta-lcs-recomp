@@ -30,6 +30,7 @@
 #include "game/lcs_mouseaim.h"
 #include "game/lcs_trainer.h"
 #include "game/lcs_weapons.h"
+#include "game/lcs_world.h"
 #include "game/vcs_input.h"
 #include "game/vcs_prompts.h"
 #include "game/lcs_prompts.h"
@@ -778,6 +779,7 @@ namespace
         vcs::input::registerSettings(); // the Keyboard & mouse and Gamepad pages (game/vcs_input.h)
         vcs::prompts::registerSettings(); // the Enhancements page: button prompts by device (game/vcs_prompts.h)
         lcs::weapons::registerSettings(); // Enhancements > Combat: switching weapons with the detonator (game/lcs_weapons.h)
+        lcs::world::registerSettings(); // Enhancements > World: traffic / ped density, draw distance (game/lcs_world.h)
 
         // The F2 menu off by default (the user's choice, 2026-11-17): the settings are in the launcher's Game sheet, the
         // ones that matter in play in the game's own pause menu (game/lcs_options.h). Turned on from the launcher.
