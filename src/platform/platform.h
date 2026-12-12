@@ -176,6 +176,7 @@ namespace platform
     // delay (any thread).
     int64_t inputSnapshotNs();
     bool quitRequested(); // window closed
+    void requestQuit();   // as if the window were closed (main thread)
     void beginFrame();
     void endUiFrame();
     void waitNextFrame();

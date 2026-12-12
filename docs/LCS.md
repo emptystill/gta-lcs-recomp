@@ -1501,6 +1501,11 @@ own menu, the rest in the launcher's Game sheet):
   change is applied on the main thread (`settings::set`, as the F2 menu did).
 - Checked (hidden runs, Spanish and English): each row steps both ways, the subtitles stay as they were, the station
   row still works below ours. A setting fixed by the environment (the test tools pin `VCS_FPS=30`) does not change.
+- **Quit game** (2026-12-11, the user: the game had no way out but Alt+F4): a fourth row on the Game page (screen 1,
+  y 160, centred like Load / New / Delete), key `LCSQUIT`, action 0x7E - one the menu has no case for, so its drawing
+  shows the label only and its input does nothing (up / down visit it). Cross on it (Enter, a click) arms it - the
+  label reads PRESS AGAIN TO QUIT - and a second Cross within 4 s quits through `platform::requestQuit`, Alt+F4's own
+  path (the window's close); leaving the row disarms it. Checked hidden with the mouse and with the keys.
 - **F2** is off by default (`ui.f2_menu`, Advanced > Menus; the launcher turns it on); `LCS_MENU_ROWS=0` leaves the
   game's menu as it was.
 
@@ -1585,3 +1590,4 @@ In the order agreed with the user (most likely to break play first). VCS has eac
 - 2026-12-11: frame pacing as a setting (Smooth by default: 120 held where host pacing dropped to 80); the
   characters drawn natively (~30% more frames in dense views) - "Stable frame rate".
 - 2026-12-11: the pause menu's rows with the mouse - hover selects, click acts, the wheel steps values.
+- 2026-12-11: Quit game in the pause menu's Game page.

@@ -10,12 +10,14 @@
 #include "game/lcs_options.h"
 
 #include "game/vcs_framerate.h"
+#include "platform/platform.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "settings/settings.h"
 #include "ui/i18n.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,7 +34,12 @@ namespace lcs::options
         constexpr uint32_t kTextGet = 0x00332E68u;     // CText::Get(table, key)
         constexpr uint32_t kMenuInput = 0x00340B80u;   // the menu's input (the manager in a0)
         constexpr uint32_t kTable = 0x00393A30u, kScreenSize = 0x116u, kRowSize = 0x12u;
-        constexpr int kAudio = 4, kDisplay = 5;
+        constexpr int kGame = 1, kAudio = 4, kDisplay = 5;
+        // Game: Load Game (0x1E), New Game (0x04), Delete Game (0x1F) - then ours, Quit game: an action the menu has no
+        // case for (its drawing shows the label only, its input does nothing; up / down visit it: only 0 / 1 are labels)
+        constexpr uint16_t kActionLoad = 0x1E, kActionDelete = 0x1F, kActionQuit = 0x7E;
+        constexpr const char *kQuitKey = "LCSQUIT";
+        constexpr uint32_t kQuitText = 0x0007C000u + 8u * 0x200u; // after the setting rows' texts
         constexpr uint32_t kValueOff = 0x003D8D50u, kValueOn = 0x003D8DA8u; // the Subtitles row's value keys
         constexpr uint32_t kMenuUp = 0x003D9CB4u, kInPage = 0x00634BC4u;    // (lcs_frontend.cpp)
         constexpr uint16_t kActionSubtitles = 0x0B;
@@ -73,6 +80,11 @@ namespace lcs::options
         PS2Runtime::RecompiledFunction g_origGet = nullptr, g_origInput = nullptr;
         std::atomic<uint32_t> g_manager{0};
         int g_lastLabel = -1; // the row of ours whose label was just asked for (game thread)
+        // Quit game: the first Cross arms it (the label asks to press again), the second within 4 s quits; leaving the
+        // row disarms it (game thread)
+        bool g_quitArmed = false;
+        std::chrono::steady_clock::time_point g_quitArmedAt{};
+        std::atomic<bool> g_quitAsked{false};
         uint16_t g_prevButtons = 0;
         float g_prevLx = 0.0f;
         std::mutex g_opsMutex;
@@ -168,6 +180,16 @@ namespace lcs::options
         {
             const uint32_t keyAddr = GPR_U32(ctx, 5);
             const char *key = reinterpret_cast<const char *>(rdram + (keyAddr & kRamMask));
+            if (key[0] == 'L' && key[1] == 'C' && key[2] == 'S' && std::strncmp(key, kQuitKey, 8) == 0)
+            {
+                const bool es = ui::i18n::spanish();
+                writeText(kQuitText, g_quitArmed ? (es ? "PULSA DE NUEVO PARA SALIR" : "PRESS AGAIN TO QUIT")
+                                                 : (es ? "SALIR DEL JUEGO" : "QUIT GAME"));
+                g_lastLabel = -1;
+                SET_GPR_U32(ctx, 2, kQuitText);
+                ctx->pc = GPR_U32(ctx, 31);
+                return;
+            }
             if (key[0] == 'L' && key[1] == 'C' && key[2] == 'S')
             {
                 const int i = ourRow(key);
@@ -202,6 +224,17 @@ namespace lcs::options
             g_origInput(rdram, ctx, runtime);
         }
 
+        // the menu shows the Game page with our Quit game row selected
+        bool quitSelected()
+        {
+            const uint32_t m = g_manager.load(std::memory_order_relaxed);
+            if (!g_rdram || !m || rd32(kMenuUp) != 1 || rd32(kInPage) == 0)
+                return false;
+            const int screen = static_cast<int>(rd32(m + 0x588u)), row = static_cast<int>(rd32(m + 0x58Cu));
+            return screen == kGame && row >= 0 && row < 15 && rd16(rowAddr(screen, row)) == kActionQuit &&
+                   rowKey(screen, row) == kQuitKey;
+        }
+
         // the row of ours the menu has selected, or -1
         int selectedRow()
         {
@@ -231,10 +264,10 @@ namespace lcs::options
             std::memcpy(r.b + 0x0E, &y, 2);
             return r;
         }
-        RowBytes ours(const char *key, int screen, uint16_t y)
+        RowBytes ours(const char *key, int screen, uint16_t y, uint16_t action = kActionSubtitles, uint16_t align = 2)
         {
             RowBytes r{};
-            const uint16_t action = kActionSubtitles, x = 0xF0, align = 2;
+            const uint16_t x = 0xF0;
             std::memcpy(r.b, &action, 2);
             std::strncpy(reinterpret_cast<char *>(r.b + 2), key, 8);
             r.b[0x0B] = static_cast<uint8_t>(screen);
@@ -316,6 +349,13 @@ namespace lcs::options
             writeRows(kAudio, {mus, sfx, ours("LCSVOL", kAudio, 80), rss});
             std::fprintf(stderr, "[menu-rows] Audio: master volume\n");
         }
+        // Game: Load, New, Delete 30 apart from y 70, [Quit game] below them at y 160 (centred, as they are)
+        if (rd16(rowAddr(kGame, 0)) == kActionLoad && rd16(rowAddr(kGame, 2)) == kActionDelete && rd16(rowAddr(kGame, 3)) == 0)
+        {
+            const RowBytes load = readRow(kGame, 0), fresh = readRow(kGame, 1), del = readRow(kGame, 2);
+            writeRows(kGame, {load, fresh, del, ours(kQuitKey, kGame, 160, kActionQuit, 3)});
+            std::fprintf(stderr, "[menu-rows] Game: quit game\n");
+        }
     }
 
     void filterPad(uint16_t &buttons, float &lx, float &ly)
@@ -327,11 +367,28 @@ namespace lcs::options
         const float wasLx = g_prevLx;
         g_prevButtons = buttons;
         g_prevLx = lx;
+        auto pressed = [&](uint16_t b) { return (buttons & b) && !(was & b); };
+        if (quitSelected())
+        {
+            // Quit game: Cross arms, Cross again within 4 s quits (the game never sees it)
+            const auto now = std::chrono::steady_clock::now();
+            if (g_quitArmed && now - g_quitArmedAt > std::chrono::seconds(4))
+                g_quitArmed = false;
+            if (pressed(kCross))
+            {
+                if (g_quitArmed)
+                    g_quitAsked.store(true, std::memory_order_relaxed);
+                g_quitArmed = true;
+                g_quitArmedAt = now;
+            }
+            buttons &= static_cast<uint16_t>(~kCross);
+            return;
+        }
+        g_quitArmed = false;
         const int row = selectedRow();
         if (row < 0)
             return;
         int dir = 0;
-        auto pressed = [&](uint16_t b) { return (buttons & b) && !(was & b); };
         if (pressed(kLeft) || (lx < -0.5f && wasLx >= -0.5f))
             dir = -1;
         else if (pressed(kRight) || pressed(kCross) || (lx > 0.5f && wasLx <= 0.5f))
@@ -348,6 +405,11 @@ namespace lcs::options
 
     void onHostFrame()
     {
+        if (g_quitAsked.exchange(false, std::memory_order_relaxed))
+        {
+            std::fprintf(stderr, "[menu-rows] quit game chosen in the pause menu\n");
+            platform::requestQuit();
+        }
         std::vector<std::pair<int, int>> ops;
         {
             std::lock_guard<std::mutex> lock(g_opsMutex);
