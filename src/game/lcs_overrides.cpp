@@ -12,6 +12,7 @@
 #include "game/lcs_weapons.h"
 #include "game/lcs_world.h"
 #include "game/lcs_script_timing.h"
+#include "game/lcs_effects_timing.h"
 #include "game/vcs_display.h"
 #include "game/vcs_hud.h"
 #include "platform/platform.h"
@@ -734,6 +735,7 @@ namespace
         lcs::weapons::install(runtime); // the detonator's weapon switch (game/lcs_weapons.h)
         lcs::world::install(runtime); // traffic / ped density, draw distance (game/lcs_world.h)
         lcs::scripttiming::install(runtime); // per-frame mission meters on the time step (game/lcs_script_timing.h)
+        lcs::effects::install(runtime); // the rain's start roll at the PS2's 30 a second (game/lcs_effects_timing.h)
         lcs::prompts::install(runtime); // button prompts by device (game/lcs_prompts.h)
         lcs::frontend::install(runtime); // the pause menu with Enter / Escape and the mouse (game/lcs_frontend.h)
         lcs::options::install(runtime); // our settings as rows of the pause menu (game/lcs_options.h)

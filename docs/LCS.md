@@ -229,6 +229,30 @@ which on the PS2 was always 1/30 s.
 - **Switches.** `LCS_SCRIPT_TIMESTEP=0` turns it off. `LCS_SCRIPT_TIMESTEP_LOG=1` prints each site's runs and its
   unscaled vs applied amounts every 2 s. The log's `[script-timing] ... on the time step` line marks a site's first use.
 
+### Rain above 30 fps (2026-12-12)
+
+The user asked whether the rain looked right. At 120 fps it was mostly gone; with it forced in Chinatown at 13:00 it
+fell in bursts. Six screenshots 1.3 s apart, taken 20 s after the rain started: heavy in two, nearly nothing in four.
+At 30 fps it was dense in all of them.
+
+- **The cause** is VCS's (game-internals.md, "Rain"). CWeather::RenderRainStreaks is **0x326680**; xmatch misses it
+  on relocations, and it was found by its `andi 0xF00` after rand. It has 35 slots of 0x1C, and each free one starts a
+  streak when `(rand & 0xF00) == 0`: rand is 0x34FCE0, the roll's return 0x326B28. A streak is 8 m up, falls at 12 m/s
+  and lives 4 s on the ms clock. The roll is made every frame:
+  - at 30 fps the 1-in-16 waits (~0.5 s) spread the slots out;
+  - at 120 fps all 35 refill within ~0.1 s of each other, fall past the camera together, then none for ~3 s.
+- **The fix** (`src/game/lcs_effects_timing.cpp`, as VCS's `vcs_effects_timing.cpp` 13): the roll fails (rand answers
+  0xF00 and the seed is left alone) on frames that are not PS2 frames. A frame counts as a PS2 frame when 1/30 s of the
+  game clock has passed since the last one; this is decided once a frame, from the clock.
+  - With the fix the same six screenshots show steady rain.
+  - It is active with independent timing, or original timing at 60. `LCS_EFFECTS_TIMING=0` turns it off.
+- **Not checked yet**: the other per-frame rain effects VCS has:
+  - the drops on the screen (AddRain);
+  - the steam after rain;
+  - the rain on car bodies and peds. These are particles: the site 0x131714 is already throttled by the particle hooks.
+
+  Also unchecked are the rest of VCS's per-frame effects (lightning, clouds, shake...).
+
 ### Above 30 fps: particles (2026-11-17)
 
 VCS's particle timing (`src/game/vcs_particle_timing.cpp`) runs on LCS with a `vcs::ParticleLayout` of LCS's addresses
@@ -1601,7 +1625,7 @@ The user's next list (2026-12-12), in their order:
 
 - [x] **The mouse in the save screen** (2026-12-12, "The pause menu with the mouse": the save menu).
 - [ ] **Trainer: Toni's clothes**, changed at any time, and **saving anywhere**.
-- [ ] **The rain**: check whether it looks as on the PS2 or is a frame-rate bug (particles / effects on the time step).
+- [x] **The rain** (2026-12-12, "Rain above 30 fps"): a frame-rate bug - it came in bursts above 30 fps; fixed.
 - [ ] **Reorganise the pause menu** (the Quit game row, commit ffff948, waits for this).
 - [ ] **A start menu like San Andreas'**: see whether one can be added.
 - [ ] **Distant textures**: in some areas they load late or not at all when passing by (streaming).
