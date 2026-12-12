@@ -26,4 +26,8 @@ namespace lcs::options
     };
     bool menuPage(int &screen, int &selected, MenuRow (&rows)[15]);
     void selectMenuRow(int row); // game thread: the menu's selection to `row`
+    // A screen of the save menu (a save point, or the trainer's Save game): its title is FET_SG / FET_SAV in the table.
+    // These are drawn on their own - no tab bar, the page left at 1 (Map) - with rows at 50.7 + y * 4/3 of the 640 x 448
+    // picture instead of the tabbed pages' 8 + y * 5/3 (docs/LCS.md "The pause menu with the mouse").
+    bool saveMenuScreen(int screen);
 }

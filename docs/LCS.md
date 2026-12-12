@@ -1097,6 +1097,7 @@ trainer uses was read in its handler:
 | 0x03F2 | SET_UPSIDEDOWN_CAR_NOT_DAMAGED | +0x678 bit 48 |
 | 0x04BF | SET_CAR_FORWARD_SPEED | move speed +0x70 (n / 60) |
 | 0x041C | LOAD_AND_LAUNCH_MISSION_INTERNAL (n) | in the 0x3EE block (0x267490, its jump table at 0x3BB300): reads mission n from MAIN.SCM at `table[n] + 8` to `table[n+1]` (the table at 0x65E170), StartNewScript, +0x20E / +0x219 = 1, 0x3D9C29 = 1 (2026-12-05) |
+| 0x03DD | ACTIVATE_SAVE_MENU (no arguments) | a save point's menu, wherever the player is (GTA3's 0x03D8 + 5); tried from the trainer's script 2026-12-12: screens 42 / 44 / 45 / 48 and a working save |
 | 0x0435 | WARP_CHAR_INTO_CAR_AS_PASSENGER (char, car, seat; -1 any) | 0x1F0420 (ped, car, seat) |
 
 **Missions** (2026-12-05, for GitHub issue 6): the table at 0x65E170 holds each mission's offset in DATA/MAIN.SCM
@@ -1502,6 +1503,23 @@ state, found by RAM dumps across pages and before / during / after the menu:
   Checked hidden: hover on Display / Game rows, Subtitles / Radar mode / Widescreen HUD by click, Brightness and the
   radio volume one segment a wheel notch. (The station on the Audio page also changes when the radio volume does,
   with the keys too: the game's own.) `menurows` prints the page's table.
+- **The save menu** (2026-12-12, the user's report: at a save point the mouse only clicked). A save point's menu is
+  the same machinery with screens of their own: titles FET_SG / FET_SAV in the table. The flow is:
+  - 42: Save game / Cancel.
+  - 44: the slots, 35 rows at y 70..175, then Cancel at 200.
+  - 45: overwrite? No / Yes.
+  - 48: saved, OK. Others are its errors (40, 41, 43, 46, 54, 56...).
+
+  The tabbed menu's map page was the problem: the game leaves the page at 1 (Map) and the inside-page flag at 1, and
+  the mouse was off on the map page. These screens are also drawn without the tab bar and at another scale: a row is
+  at **50.7 + y * 4/3** of the 640 x 448 picture, not 8 + y * 5/3 (measured on screenshots of 42, 44 and 45).
+  `lcs::options::saveMenuScreen` tells them apart by title, and on them the mouse:
+  - takes the rows on that scale;
+  - ignores the tab boxes, which lie where the help bar is drawn;
+  - accepts a page with a single row (the OK screens).
+
+  Checked hidden: the menu opened by ACTIVATE_SAVE_MENU (0x03DD, the script VM), then Save, slot 2, Yes and OK
+  hovered and clicked with the mouse alone. The card copy was saved and the game went back to play.
 
 ## The pause menu's own table: screens, rows, actions (2026-11-17)
 
@@ -1581,8 +1599,7 @@ In the order agreed with the user (most likely to break play first). VCS has eac
 
 The user's next list (2026-12-12), in their order:
 
-- [ ] **The mouse in the save screen** (saving a game): hover / click as in the load list ("The pause menu with the
-  mouse").
+- [x] **The mouse in the save screen** (2026-12-12, "The pause menu with the mouse": the save menu).
 - [ ] **Trainer: Toni's clothes**, changed at any time, and **saving anywhere**.
 - [ ] **The rain**: check whether it looks as on the PS2 or is a frame-rate bug (particles / effects on the time step).
 - [ ] **Reorganise the pause menu** (the Quit game row, commit ffff948, waits for this).

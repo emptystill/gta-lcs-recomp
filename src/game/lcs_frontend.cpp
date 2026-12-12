@@ -103,6 +103,7 @@ namespace lcs::frontend
         // the save slots are 0x19 rows, which the selection does visit. -1: none, or the page has no rows to select.
         // `hasRows`: the page has rows the cursor can select; `valueRow`: the row has a value beside its label (alignment
         // 2: an option or a bar, which left / right change - Cross does nothing on them).
+        // The save menu's screens (lcs::options::saveMenuScreen) have no tabs and their own row scale.
         int rowAt(float x, float y, int &selected, bool &hasRows, bool &valueRow)
         {
             int screen = 0;
@@ -111,16 +112,18 @@ namespace lcs::frontend
             valueRow = false;
             if (!lcs::options::menuPage(screen, selected, rows))
                 return -1;
+            const bool saveMenu = lcs::options::saveMenuScreen(screen);
+            const float top = saveMenu ? 50.7f : 8.0f, scale = saveMenu ? 4.0f / 3.0f : 5.0f / 3.0f;
             float cy[15];
             bool live[15];
             int n = 0;
             for (int r = 0; r < 15; ++r)
             {
                 live[r] = rows[r].action > 1 && rows[r].y < 272;
-                cy[r] = 8.0f + rows[r].y * (5.0f / 3.0f);
+                cy[r] = top + rows[r].y * scale;
                 n += live[r] ? 1 : 0;
             }
-            hasRows = n >= 2;
+            hasRows = n >= (saveMenu ? 1 : 2); // (the save menu's OK screens have one row)
             if (!hasRows || x < 32.0f || x > 608.0f)
                 return -1;
             for (int r = 0; r < 15; ++r)
@@ -155,6 +158,14 @@ namespace lcs::frontend
             if (rowOf(p) != rowOf(target))
                 return rowOf(target) > rowOf(p) ? kDown : kUp;
             return colOf(target) > colOf(p) ? kRight : kLeft;
+        }
+
+        // the save menu is up (a save point's): no tabs, and the page says Map though it is not
+        bool saveMenuUp()
+        {
+            int screen = 0, selected = 0;
+            lcs::options::MenuRow rows[15];
+            return lcs::options::menuPage(screen, selected, rows) && lcs::options::saveMenuScreen(screen);
         }
 
         uint16_t buttons(uint16_t user, bool sticks)
@@ -215,12 +226,14 @@ namespace lcs::frontend
                 const bool moved = std::fabs(x - g.lastX) + std::fabs(y - g.lastY) > 1.5f;
                 g.lastX = x;
                 g.lastY = y;
-                const Box *tab = tabAt(x, y);
+                const bool saveMenu = saveMenuUp();
+                const Box *tab = saveMenu ? nullptr : tabAt(x, y);
                 // inside a page with rows: the row under the cursor gets the selection; a click on it is Cross there, or
                 // the next value on an option / bar row (as right); the wheel over one steps its value
                 int selected = -1;
                 bool hasRows = false, valueRow = false;
-                const int row = inPage() && page() != kMapPage && !tab ? rowAt(x, y, selected, hasRows, valueRow) : -1;
+                const bool mapPage = page() == kMapPage && !saveMenu;
+                const int row = inPage() && !mapPage && !tab ? rowAt(x, y, selected, hasRows, valueRow) : -1;
                 if (row >= 0 && row != selected && (moved || edge[2] || edge[4] || edge[5]) && g.queue.empty())
                     lcs::options::selectMenuRow(row);
                 if (edge[2] && hasRows && !tab) // left click in a page with rows: on a row, Cross / right; elsewhere nothing
@@ -242,7 +255,7 @@ namespace lcs::frontend
                             g.targetSteps = 0;
                         }
                     }
-                    else if (y < 376.0f)
+                    else if (y < 376.0f && !saveMenu)
                         g.queue.push_back(kCross); // into the page / select in it
                 }
                 else if (tab && moved && !inPage() && g.queue.empty())
@@ -255,7 +268,7 @@ namespace lcs::frontend
                 if (edge[4] || edge[5]) // the wheel: the map zooms, a page's selection moves
                 {
                     const bool upNotch = edge[4];
-                    if (page() == kMapPage && inPage())
+                    if (mapPage && inPage())
                         g.queue.push_back(upNotch ? kR1 : kL1);
                     else if (row >= 0 && valueRow)
                         g.queue.push_back(upNotch ? kRight : kLeft);

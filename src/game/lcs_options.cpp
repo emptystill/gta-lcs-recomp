@@ -300,6 +300,15 @@ namespace lcs::options
         return true;
     }
 
+    bool saveMenuScreen(int screen)
+    {
+        if (!g_rdram || screen < 0 || screen > 64)
+            return false;
+        char title[9] = {};
+        std::memcpy(title, g_rdram + ((kTable + uint32_t(screen) * kScreenSize) & kRamMask), 8);
+        return std::strcmp(title, "FET_SG") == 0 || std::strcmp(title, "FET_SAV") == 0;
+    }
+
     void selectMenuRow(int row)
     {
         const uint32_t m = g_manager.load(std::memory_order_relaxed);
