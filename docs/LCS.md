@@ -1439,6 +1439,17 @@ state, found by RAM dumps across pages and before / during / after the menu:
   is entered (D-pad steps toward it, one pulse of 60 ms with 60 ms gaps); a click below the tab bar is Cross; the right
   button goes back; the wheel moves a page's selection, zooms the map (R1 / L1). The tabs' boxes are measured on the
   Spanish game. `menustate`, `menumouse X Y [left|right|wheelup|wheeldown]` for tests; `LCS_MENU_MOUSE=0` keys only.
+- **Inside a page** (2026-12-11, the user: the cursor only clicked, moving needed the keys): the rows come from the
+  menu's own screen table (`lcs::options::menuPage`: the manager's +0x588 screen and +0x58C selected row, the table's
+  x / y / alignment). Measured on the Display and Controls pages, a row at table (x, y) is drawn at x * 4/3,
+  8 + y * 5/3 of the 640 x 448 picture; its band reaches halfway to the next selectable row, 16 px at most. The row
+  under the cursor gets the selection (+0x58C written on the game thread at the pad read); a click on it is Cross on a
+  centred row (alignment 3: Load Game, Screen position...) and **right** on a row with a value (alignment 2: options
+  and bars - Cross does nothing on them); the wheel over a value row steps it (up right, down left), elsewhere it
+  moves the selection as before; a click off the rows does nothing. Pages without rows (map, brief, stats) as before.
+  Checked hidden: hover on Display / Game rows, Subtitles / Radar mode / Widescreen HUD by click, Brightness and the
+  radio volume one segment a wheel notch. (The station on the Audio page also changes when the radio volume does,
+  with the keys too: the game's own.) `menurows` prints the page's table.
 
 ## The pause menu's own table: screens, rows, actions (2026-11-17)
 
@@ -1570,3 +1581,4 @@ In the order agreed with the user (most likely to break play first). VCS has eac
   for it ("The script VM").
 - 2026-12-11: frame pacing as a setting (Smooth by default: 120 held where host pacing dropped to 80); the
   characters drawn natively (~30% more frames in dense views) - "Stable frame rate".
+- 2026-12-11: the pause menu's rows with the mouse - hover selects, click acts, the wheel steps values.

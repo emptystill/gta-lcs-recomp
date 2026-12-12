@@ -250,6 +250,30 @@ namespace lcs::options
         }
     }
 
+    bool menuPage(int &screen, int &selected, MenuRow (&out)[15])
+    {
+        const uint32_t m = g_manager.load(std::memory_order_relaxed);
+        if (!g_on || !g_rdram || !m || rd32(kMenuUp) != 1 || rd32(kInPage) == 0)
+            return false;
+        screen = static_cast<int>(rd32(m + 0x588u));
+        selected = static_cast<int>(rd32(m + 0x58Cu));
+        if (screen < 0 || screen > 64)
+            return false;
+        for (int r = 0; r < 15; ++r)
+        {
+            const uint32_t a = rowAddr(screen, r);
+            out[r] = {rd16(a), rd16(a + 0x0Cu), rd16(a + 0x0Eu), rd16(a + 0x10u)};
+        }
+        return true;
+    }
+
+    void selectMenuRow(int row)
+    {
+        const uint32_t m = g_manager.load(std::memory_order_relaxed);
+        if (g_on && g_rdram && m && row >= 0 && row < 15)
+            std::memcpy(g_rdram + ((m + 0x58Cu) & kRamMask), &row, 4);
+    }
+
     void install(PS2Runtime &runtime)
     {
         if (const char *e = std::getenv("LCS_MENU_ROWS"); e && e[0] == '0')

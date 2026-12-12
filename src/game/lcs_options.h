@@ -16,4 +16,14 @@ namespace lcs::options
     void onFrameKick(uint8_t *rdram);                     // game thread: the rows in the table (written once, kept)
     void filterPad(uint16_t &buttons, float &lx, float &ly); // game thread, at each pad read (lcs_frontend's delegate)
     void onHostFrame();                                   // main thread: the changes asked for, applied
+
+    // The page the menu shows, as its screen table has it (lcs_frontend's mouse; game thread): the screen (+0x588 of
+    // the menu's manager), the selected row (+0x58C) and the 15 rows - action (0 / 0x19: a label the cursor skips), x / y
+    // in the PSP's 480 x 272 units, alignment. False outside a page, or before the menu's input first ran.
+    struct MenuRow
+    {
+        uint16_t action, x, y, align;
+    };
+    bool menuPage(int &screen, int &selected, MenuRow (&rows)[15]);
+    void selectMenuRow(int row); // game thread: the menu's selection to `row`
 }

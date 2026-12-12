@@ -96,6 +96,55 @@ namespace lcs::frontend
             return nullptr;
         }
 
+        // The row of the page under the cursor, from the menu's own screen table (lcs::options::menuPage; docs/LCS.md "The
+        // pause menu with the mouse"): rows are at the table's x, y in PSP units, drawn at x * 4/3, 8 + y * 5/3 of the
+        // 640 x 448 picture (measured on the Display and Controls pages). A row's band reaches halfway to its neighbours,
+        // 16 pixels at most each way; labels (action 0 / 0x19) are skipped. -1: none, or the page has no rows to select.
+        // `hasRows`: the page has rows the cursor can select; `valueRow`: the row has a value beside its label (alignment
+        // 2: an option or a bar, which left / right change - Cross does nothing on them).
+        int rowAt(float x, float y, int &selected, bool &hasRows, bool &valueRow)
+        {
+            int screen = 0;
+            lcs::options::MenuRow rows[15];
+            hasRows = false;
+            valueRow = false;
+            if (!lcs::options::menuPage(screen, selected, rows))
+                return -1;
+            float cy[15];
+            bool live[15];
+            int n = 0;
+            for (int r = 0; r < 15; ++r)
+            {
+                live[r] = rows[r].action != 0 && rows[r].action != 0x19 && rows[r].y < 272;
+                cy[r] = 8.0f + rows[r].y * (5.0f / 3.0f);
+                n += live[r] ? 1 : 0;
+            }
+            hasRows = n >= 2;
+            if (!hasRows || x < 32.0f || x > 608.0f)
+                return -1;
+            for (int r = 0; r < 15; ++r)
+            {
+                if (!live[r])
+                    continue;
+                float up = 16.0f, down = 16.0f;
+                for (int o = 0; o < 15; ++o)
+                    if (o != r && live[o])
+                    {
+                        const float d = cy[o] - cy[r];
+                        if (d > 0.0f)
+                            down = std::min(down, d * 0.5f);
+                        else if (d < 0.0f)
+                            up = std::min(up, -d * 0.5f);
+                    }
+                if (y >= cy[r] - up && y < cy[r] + down)
+                {
+                    valueRow = rows[r].align == 2;
+                    return r;
+                }
+            }
+            return -1;
+        }
+
         // one D-pad step toward the target tab (on the tab bar), 0 when there
         uint16_t stepToward(int target)
         {
@@ -166,7 +215,19 @@ namespace lcs::frontend
                 g.lastX = x;
                 g.lastY = y;
                 const Box *tab = tabAt(x, y);
-                if (edge[2]) // left click
+                // inside a page with rows: the row under the cursor gets the selection; a click on it is Cross there, or
+                // the next value on an option / bar row (as right); the wheel over one steps its value
+                int selected = -1;
+                bool hasRows = false, valueRow = false;
+                const int row = inPage() && page() != kMapPage && !tab ? rowAt(x, y, selected, hasRows, valueRow) : -1;
+                if (row >= 0 && row != selected && (moved || edge[2] || edge[4] || edge[5]) && g.queue.empty())
+                    lcs::options::selectMenuRow(row);
+                if (edge[2] && hasRows && !tab) // left click in a page with rows: on a row, Cross / right; elsewhere nothing
+                {
+                    if (row >= 0)
+                        g.queue.push_back(valueRow ? kRight : kCross);
+                }
+                else if (edge[2]) // left click
                 {
                     if (tab)
                     {
@@ -195,6 +256,8 @@ namespace lcs::frontend
                     const bool upNotch = edge[4];
                     if (page() == kMapPage && inPage())
                         g.queue.push_back(upNotch ? kR1 : kL1);
+                    else if (row >= 0 && valueRow)
+                        g.queue.push_back(upNotch ? kRight : kLeft);
                     else if (inPage())
                         g.queue.push_back(upNotch ? kUp : kDown);
                 }
@@ -281,6 +344,18 @@ namespace lcs::frontend
             char buf[96];
             std::snprintf(buf, sizeof(buf), "ok open=%d page=%d inpage=%d", menuOpen() ? 1 : 0, page(), inPage() ? 1 : 0);
             reply(buf);
+        });
+        // menurows -> ok screen= selected= then action:x,y,align per row (the page's table; lcs::options::menuPage)
+        ps2control::addCommand("menurows", [](const std::string &, ps2control::Reply reply) {
+            int screen = 0, selected = 0;
+            lcs::options::MenuRow rows[15];
+            if (!lcs::options::menuPage(screen, selected, rows))
+                return reply("ok none");
+            std::string s = "ok screen=" + std::to_string(screen) + " selected=" + std::to_string(selected);
+            for (const auto &r : rows)
+                s += " " + std::to_string(r.action) + ":" + std::to_string(r.x) + "," + std::to_string(r.y) + "," +
+                     std::to_string(r.align);
+            reply(s);
         });
         // menumouse X Y [left|right|wheelup|wheeldown|none] -> the cursor at X, Y of the menu's 640 x 448 (tests); off
         // -> the real mouse again
