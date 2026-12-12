@@ -1,6 +1,6 @@
 #pragma once
 // Liberty City Stories: effects that roll a chance every frame, held to the PS2's 30 rolls a second (docs/LCS.md
-// "Rain above 30 fps"). VCS's twin is game/vcs_effects_timing.h; on LCS only the rain so far.
+// "Rain above 30 fps"). VCS's twin is game/vcs_effects_timing.h; on LCS the rain, lightning, camera shake and rubbish.
 class PS2Runtime;
 namespace lcs::effects
 {

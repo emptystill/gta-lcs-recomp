@@ -246,6 +246,32 @@ At 30 fps it was dense in all of them.
   game clock has passed since the last one; this is decided once a frame, from the clock.
   - With the fix the same six screenshots show steady rain.
   - It is active with independent timing, or original timing at 60. `LCS_EFFECTS_TIMING=0` turns it off.
+- **The other rolls made every frame** (2026-12-12). `LCS_RAND_LOG=1` prints rand's calls a second by return address,
+  and the lightning bursts, every 10 s. The sites whose rate is 4x at 120 fps than at 30 roll once a frame. In rain in
+  Chinatown, fixed in the same hook:
+  - **Lightning** (CWeather::Update 0x324C50, VCS 0x3E3720):
+    - Outside a burst, `(u16)rand < 200` starts one (0x324EC0), and it fails between PS2 frames.
+    - In a burst, `(u8)rand < 0x20` ends it (0x324E10), and it is held (no end) between them.
+    - When it ends, the start frame `$gp + 0x32D8` is set so that the length the thunder is timed from (frames,
+      at most 20; thunder at end + (20 - n) x 150 ms) is the burst's length in PS2 frames, from its start ms 0x3DA1D0.
+
+    Measured over ~110 s of rain:
+
+    | | Bursts | Time lit |
+    |---|---|---|
+    | 30 fps | 28 | 2.5 s |
+    | 120 fps | 71 | 3.2 s |
+    | 120 fps, fixed | 36 | 2.4 s |
+
+    The difference between 28 and 36 is within the randomness of the sample.
+  - **Camera shake** (0x291890 in 0x28FAC8: one rand split into offsets each frame). The value is kept from the last
+    PS2 frame.
+  - **Rubbish** (0x1F21E0 in 0x1F1C60: `rand & 31` picks one of 32 sheets of 72 bytes at 0x664478; one lying ready,
+    state +0x1C == 1, starts blowing). Between PS2 frames the pick names a sheet that is not ready.
+
+  rand is computed on the host by the game's formula (Park-Miller, the seed at `$gp + 0x2288`), so the numbers are the
+  game's. Per frame too, but not read: 0x220CEC (`rand % 29`, 19 a frame), 0x23A8C0 (five words a frame), 0x259C50,
+  0x1C94E8, 0x14C2AC, and the particles' own (0x1CE6D0, inside CParticle::Update).
 - **Not checked yet**: the other per-frame rain effects VCS has:
   - the drops on the screen (AddRain);
   - the steam after rain;
