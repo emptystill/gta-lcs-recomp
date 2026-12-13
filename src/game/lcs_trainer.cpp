@@ -118,6 +118,7 @@ namespace
     // Script commands: LCS's numbers, each checked against its case in the handler blocks (docs/LCS.md).
     enum : uint16_t
     {
+        SET_VAR_INT = 0x0004,               // global, value
         TERMINATE = 0x004E,
         SET_CHAR_COORDINATES = 0x00A1,      // char, x, y, z (z <= -100: the ground); moves the vehicle it drives
         CREATE_CAR = 0x00A5,                // model, x, y, z, out handle (cars, bikes, boats)
@@ -148,6 +149,11 @@ namespace
         SET_UPSIDEDOWN_CAR_NOT_DAMAGED = 0x03F2,
         SET_CAR_FORWARD_SPEED = 0x04BF,
         LOAD_AND_LAUNCH_MISSION_INTERNAL = 0x041C, // n: MAIN.SCM's mission n from the table at 0x65E170 (docs/LCS.md)
+        // the safehouse wardrobe's three (MAIN.SCM 0x12295..0x12478: GTA3's 0x0352 / 0x038B / 0x0353 + 5)
+        UNDRESS_CHAR = 0x0357,              // char, model name (8 bytes, no type byte)
+        DRESS_CHAR = 0x0358,                // char: the model named before, put on
+        LOAD_ALL_MODELS_NOW = 0x0390,       // without it DRESS_CHAR ran on a model not loaded: the game thread died
+        ACTIVATE_SAVE_MENU = 0x03DD,        // a save point's menu, wherever the player is
     };
 
     // Bytecode for one script: arguments carry a type byte (FUN_001094C8: 1 zero, 7 int8, 8 int16, 6 int32, 9 float;
@@ -181,6 +187,13 @@ namespace
         Scm &b(bool v) { return i(v ? 1 : 0); }
         Scm &player() { return i(0); } // the player commands take the player's index
         Scm &local(int n) { return put(static_cast<uint8_t>(0x0C + n)); }
+        Scm &global(int n) { return put(static_cast<uint8_t>(0xCC + (n >> 8))).put(n & 0xFF); } // (b - 0xCC) * 256 + next
+        Scm &label(const char *name) // a text / model name: 8 bytes as they are, zero-padded
+        {
+            for (int k = 0; k < 8; ++k)
+                put(static_cast<uint8_t>(name[std::min<size_t>(k, std::strlen(name))]));
+            return *this;
+        }
         Scm &raw(uint8_t byte) { return put(byte); }
         bool empty() const { return code.empty(); }
         std::vector<uint8_t> finished() const
@@ -338,6 +351,29 @@ namespace
     uint32_t g_namesFrom = 0; // the text entries the names were built from
     std::vector<Entry> g_vehicleNames, g_landmarkNames;
     std::vector<Entry> g_storyNames; // the story missions, titled from the game's text
+    std::vector<Entry> g_outfitNames; // Toni's outfits, titled from the game's text
+
+    // Toni's outfits, as the safehouse wardrobe has them (MAIN.SCM 0x12295..0x12466: its index n puts model n on him;
+    // the names are the game's OUTF_nn texts). The wardrobe also keeps n in the global 0x215, and a loaded game dresses
+    // him by it: with the model alone, a save made after a change came back in the Leone suit (docs/LCS.md "Outfits").
+    struct OutfitDef
+    {
+        const char *model;
+        const char *key;
+        const char *fallback;
+    };
+    constexpr OutfitDef kOutfits[] = {
+        {"PLR3", "OUTF_00", "Casual"},          {"PLR", "OUTF_01", "Leone suit"},
+        {"PLR5", "OUTF_02", "Overalls"},        {"PLR7", "OUTF_03", "Avenging Angel"},
+        {"PLR4", "OUTF_04", "Chauffeur"},       {"PLR2", "OUTF_05", "Lawyer"},
+        {"PLR6", "OUTF_06", "Tuxedo"},          {"PLR8", "OUTF_07", "The King"},
+        {"PLR9", "OUTF_08", "Cox mascot"},      {"PLR10", "OUTF_09", "Boxer shorts"},
+        {"PLR11", "OUTF_10", "Superhero"},      {"PLR12", "OUTF_11", "Dragon"},
+        {"PLR13", "OUTF_12", "Antonio"},        {"PLR14", "OUTF_13", "Tracksuit"},
+        {"PLR16", "OUTF_14", "Goodfella"},      {"PLR15", "OUTF_15", "Wiseguy"},
+    };
+    constexpr int kOutfitGlobal = 0x215;  // the wardrobe's outfit index
+    constexpr int kPlayerCharGlobal = 0x21C; // the player's char, as the main script keeps it (the wardrobe passes it)
 
     // The story missions: their index in the mission table (LOAD_AND_LAUNCH_MISSION_INTERNAL's n) and their text key,
     // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
@@ -538,6 +574,8 @@ namespace
             return T("Position saved") + " " + text.substr(15);
         if (starts("Time "))
             return T("Time") + " " + text.substr(5);
+        if (starts("Outfit: ")) // the outfit's name is the game's own text, already in the player's language
+            return T("Outfit") + ": " + text.substr(8);
         if (starts("Weather: "))
             return T("Weather") + ": " + T(text.substr(9));
         if (starts("Game speed "))
@@ -752,9 +790,13 @@ namespace
         std::vector<Entry> story;
         for (const MissionDef &m : kStoryMissions)
             story.push_back({lookup(m.key, m.key), m.index});
+        std::vector<Entry> outfits;
+        for (size_t k = 0; k < std::size(kOutfits); ++k)
+            outfits.push_back({lookup(kOutfits[k].key, kOutfits[k].fallback), static_cast<int>(k)});
 
         std::lock_guard<std::mutex> lock(g_namesMutex);
         g_storyNames = std::move(story);
+        g_outfitNames = std::move(outfits);
         g_vehicleNames = std::move(vehicles);
         g_vehicleClass = std::move(classes);
         g_landmarkNames = std::move(landmarks);
@@ -1128,6 +1170,16 @@ namespace
             if (w[1] == "missions")
                 return reply(listReply(tr::missions(true)));
             return reply("error usage: trainer list vehicles|weapons|landmarks|weathers|missions");
+        }
+        if (verb == "outfit" && w.size() >= 2) // outfit N: the menu's Outfit list (kOutfits' index)
+        {
+            tr::setOutfit(std::atoi(w[1].c_str()));
+            return answerWhenDone();
+        }
+        if (verb == "savegame") // the menu's Save game: the save menu opens
+        {
+            tr::openSaveMenu();
+            return answerWhenDone();
         }
         if (verb == "mission" && w.size() >= 2) // mission N: what the menu's Missions page runs (the mission table's index)
         {
@@ -1783,6 +1835,41 @@ namespace vcs::trainer
     }
     bool missionRunning() { return g_missionRunning.load(std::memory_order_relaxed); }
 
+    // The wardrobe's own commands, on the player's char as the main script keeps it (the trainer's pool handle for
+    // him, 1, made the game thread die in DRESS_CHAR). On foot only: the wardrobe is walked into.
+    void setOutfit(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(std::size(kOutfits)))
+            return post("No such outfit");
+        const std::string name = nameOf(g_outfitNames, index, kOutfits[index].fallback);
+        queue([index, name](uint8_t *ram, Scm &code, std::string &notice) {
+            if (vehicleOf(ram, player(ram)))
+                return (notice = "Get out of the vehicle first", false);
+            code.op(UNDRESS_CHAR).global(kPlayerCharGlobal).label(kOutfits[index].model);
+            code.op(LOAD_ALL_MODELS_NOW);
+            code.op(DRESS_CHAR).global(kPlayerCharGlobal);
+            code.op(SET_VAR_INT).global(kOutfitGlobal).i(index);
+            notice = "Outfit: " + name;
+            return true;
+        });
+    }
+
+    // A save point's menu, here (ACTIVATE_SAVE_MENU). Not during a mission: a save holds no mission in progress (the
+    // game's save points are shut while one runs), nor in a vehicle (the game does not open it). A loaded game starts
+    // at the safehouse, with the clock 6 hours on, as any save does.
+    void openSaveMenu()
+    {
+        queue([](uint8_t *ram, Scm &code, std::string &notice) {
+            if (ram[kMissionRunning])
+                return (notice = "A mission is running: finish or fail it first", false);
+            if (vehicleOf(ram, player(ram))) // the game leaves the menu shut while he drives (tried: nothing opened)
+                return (notice = "Get out of the vehicle first", false);
+            code.op(ACTIVATE_SAVE_MENU);
+            notice = "Save game";
+            return true;
+        });
+    }
+
     void setGameSpeed(int percent)
     {
         percent = std::clamp(percent, 25, 200);
@@ -1830,6 +1917,16 @@ namespace vcs::trainer
         std::vector<Entry> out{{"Normal", -1}};
         for (size_t k = 0; k < std::size(kWeatherNames); ++k)
             out.push_back({kWeatherNames[k], static_cast<int>(k)});
+        return out;
+    }
+    std::vector<Entry> outfits()
+    {
+        std::lock_guard<std::mutex> lock(g_namesMutex);
+        if (!g_outfitNames.empty())
+            return g_outfitNames;
+        std::vector<Entry> out;
+        for (size_t k = 0; k < std::size(kOutfits); ++k)
+            out.push_back({kOutfits[k].fallback, static_cast<int>(k)});
         return out;
     }
     std::vector<Entry> missions(bool story)

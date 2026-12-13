@@ -45,9 +45,11 @@ namespace ui
             Missions,
             StoryList,
             JobList,
+            OutfitList,
         };
         const char *const kPageTitles[] = {"MAIN MENU", "PLAYER", "WEAPONS", "GIVE WEAPON", "VEHICLES", "SPAWN VEHICLE",
-                                           "TELEPORT", "CAMERA", "WORLD", "MISSIONS", "STORY", "SIDE JOBS"};
+                                           "TELEPORT", "CAMERA", "WORLD", "MISSIONS", "STORY", "SIDE JOBS",
+                                           "OUTFIT"};
 
         enum class Value
         {
@@ -214,7 +216,7 @@ namespace ui
             switch (page)
             {
             case Main:
-                rows.push_back(pageRow("Player", Player, "God mode, health, wanted level, money."));
+                rows.push_back(pageRow("Player", Player, "God mode, health, wanted level, money, outfits, saving."));
                 rows.push_back(pageRow("Weapons", Weapons, "Any weapon, the cheats' weapon sets, unlimited ammo."));
                 rows.push_back(pageRow("Vehicles", Vehicles, "Spawn any car, bike or boat; repair, flip and boost the one you drive."));
                 rows.push_back(pageRow("Missions", StoryList, "Start any story mission, from wherever you are."));
@@ -237,6 +239,13 @@ namespace ui
                 rows.push_back(toggleRow("Infinite sprint", tr::InfiniteSprint, "Run as long as you like."));
                 rows.push_back(toggleRow("Police ignore you", tr::PoliceIgnore, "Cops leave you alone, whatever you do."));
                 rows.push_back(toggleRow("Everyone ignores you", tr::EveryoneIgnores, "Nobody reacts to you: cops, gangs, people."));
+                rows.push_back(pageRow("Outfit", OutfitList, "Any of Toni's outfits, unlocked or not, wherever you are."));
+                rows.push_back(actionRow("Save game", tr::openSaveMenu,
+                                         tr::missionRunning() ? "A mission is running: finish or fail it first."
+                                         : inCar              ? "Get out of the vehicle first."
+                                                              : "The save menu, here. A loaded game starts at the "
+                                                                "safehouse, as after any save.",
+                                         !tr::missionRunning() && !inCar));
                 break;
             case Weapons:
             {
@@ -304,6 +313,13 @@ namespace ui
                                                    "played out of turn keeps what it changed.";
                 for (const tr::Entry &e : list)
                     rows.push_back(actionRow(e.name, [id = e.id] { tr::launchMission(id); }, help, !running));
+                break;
+            }
+            case OutfitList:
+            {
+                const char *help = inCar ? "Get out of the vehicle first." : "Enter: put it on. It stays on in a saved game.";
+                for (const tr::Entry &e : tr::outfits())
+                    rows.push_back(actionRow(e.name, [id = e.id] { tr::setOutfit(id); }, help, !inCar));
                 break;
             }
             case Teleport:

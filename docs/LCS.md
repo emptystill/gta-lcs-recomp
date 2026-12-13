@@ -1058,7 +1058,8 @@ The trainer key (F5, Back + RB) opens VCS's trainer menu (`src/ui/trainer_menu.c
 `src/game/lcs_trainer.cpp` implements `game/vcs_trainer.h`'s interface for it; `vcs_trainer.cpp` is left out of the
 build (CMakeLists.txt), since its script VM addresses and command numbers are VCS's. Pages:
 
-- **Player**: god mode, heal, never wanted, set wanted level, add money, infinite sprint, police / everyone ignore you.
+- **Player**: god mode, heal, never wanted, set wanted level, add money, infinite sprint, police / everyone ignore you,
+  Toni's outfit, save game.
 - **Weapons**: any weapon (put in his hand on foot), the cheats' three sets, unlimited ammo, no reload, fast reload,
   remove all.
 - **Vehicles**: spawn any car, bike or boat (75; in it with Get in spawned vehicles), vehicle invincible, repair, flip
@@ -1267,6 +1268,40 @@ for outputs), the IP pointing there (an offset below ScriptSpace: 32-bit wrap-ar
 The game runs it in its next frame; it ends with TERMINATE_THIS_SCRIPT. One at a time, so an action sees what the one
 before did. A script still waiting when the clock stops (a pause) is taken back out; a model is requested and polled
 (the streaming info `*(0x3D0CC8)`, 0x14 each, +0xC 1 = loaded) before the script that uses it.
+
+### Outfits and saving anywhere (2026-12-13)
+
+The user's list: Toni's clothes changed at any time, and saving anywhere. Both are on F5 > Player: **Outfit** (a page
+of 16) and **Save game**. On the control channel they are `trainer outfit N` and `trainer savegame`.
+
+**How the wardrobe dresses him.** Read from MAIN.SCM's safehouse wardrobe (CLOTHA / NOCHANG texts near 0x12CDB; its
+dressing block 0x12295..0x12478):
+- **0x0357 UNDRESS_CHAR** (char, model name: 8 bytes, no type byte), then **0x0390 LOAD_ALL_MODELS_NOW**, then
+  **0x0358 DRESS_CHAR** (char). These are GTA3's 0x0352 / 0x038B / 0x0353 + 5.
+- The char is the global **0x21C** (the player's char as the main script keeps it; 0x218 is the player).
+- The wardrobe keeps the outfit index in the global **0x215**. The start-up block at MAIN.SCM 0x7200 maps models back to
+  that index.
+- Index to model: 0 PLR3, 1 PLR, 2 PLR5, 3 PLR7, 4 PLR4, 5 PLR2, 6 PLR6, 7 PLR8, 8 PLR9, 9 PLR10, 10 PLR11, 11 PLR12,
+  12 PLR13, 13 PLR14, 14 PLR16, 15 PLR15. The names are the game's OUTF_00..OUTF_15 texts (casual, Leone suit, overalls,
+  Avenging Angel, chauffeur, lawyer, tuxedo, the King, Cox mascot, underwear, superhero, dragon, Antonio, tracksuit,
+  goodfella, wiseguy).
+
+**Found on the way:**
+- **The trainer's pool handle for the player (1)** made DRESS_CHAR end in a null call: the game thread died
+  (`[guest-branch:missing-target]` at 0x1F11D4, a0 0). Passing the global 0x21C, as the wardrobe does, works.
+- **Without LOAD_ALL_MODELS_NOW** the game thread died the same way.
+- **With the model alone**, a save made after the change loaded back in the Leone suit. With 0x215 set too, the outfit
+  stays on after loading (checked with the Cox mascot and the tuxedo).
+- **In a vehicle** the trainer refuses ("Get out of the vehicle first"): the wardrobe is walked into, and a change
+  there was not tried.
+
+**Save game** runs **0x03DD ACTIVATE_SAVE_MENU**: the save point's own menu, screens 42 / 44 / 45 / 48.
+- **Not during a mission:** a save holds no mission in progress, and the game's save points are shut then.
+- **Not in a vehicle:** the game does not open the menu there (tried: nothing opened, and the keys drove the car).
+- **What loading does:** a game saved in Chinatown loaded at the Saint Mark's safehouse, with the clock 6 hours on
+  (21:54 -> 03:58). That is the game's own behaviour for any save.
+- **Checked** (hidden, a copy of the rig card): F5 > Player > Outfit > Avenging Angel put it on; in a car the list is
+  greyed out with the reason; the tuxedo, then Save game, slot 2, Yes, OK; the next run loaded it in the tuxedo.
 
 ### What else the trainer needed (2026-11-16)
 
@@ -1713,7 +1748,8 @@ In the order agreed with the user (most likely to break play first). VCS has eac
 The user's next list (2026-12-12), in their order:
 
 - [x] **The mouse in the save screen** (2026-12-12, "The pause menu with the mouse": the save menu).
-- [ ] **Trainer: Toni's clothes**, changed at any time, and **saving anywhere**.
+- [x] **Trainer: Toni's clothes**, changed at any time, and **saving anywhere** (2026-12-13, "Outfits and saving
+  anywhere": on foot and outside missions for the save).
 - [x] **The rain** (2026-12-12, "Rain above 30 fps"): a frame-rate bug - it came in bursts above 30 fps; fixed.
 - [ ] **Reorganise the pause menu** (the Quit game row, commit ffff948, waits for this).
 - [ ] **A start menu like San Andreas'**: see whether one can be added.
