@@ -509,7 +509,7 @@
 {"OUTFIT", "ROPA"},
 {"Any of Toni's outfits, unlocked or not, wherever you are.", "Cualquier ropa de Toni, desbloqueada o no, estés donde estés."},
 {"Save game", "Guardar partida"},
-{"The save menu, here. A loaded game starts at the safehouse, as after any save.", "El menú de guardar, aquí mismo. Al cargar la partida empiezas en el piso franco, como tras cualquier guardado."},
+{"The save menu, here. A loaded game starts right here.", "El menú de guardar, aquí mismo. Al cargar la partida empiezas justo aquí."},
 {"Get out of the vehicle first.", "Bájate del vehículo primero."},
 {"Get out of the vehicle first", "Bájate del vehículo primero"},
 {"Enter: put it on. It stays on in a saved game.", "Enter: ponértela. Se mantiene en la partida guardada."},

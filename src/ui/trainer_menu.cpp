@@ -243,8 +243,8 @@ namespace ui
                 rows.push_back(actionRow("Save game", tr::openSaveMenu,
                                          tr::missionRunning() ? "A mission is running: finish or fail it first."
                                          : inCar              ? "Get out of the vehicle first."
-                                                              : "The save menu, here. A loaded game starts at the "
-                                                                "safehouse, as after any save.",
+                                                              : "The save menu, here. A loaded game starts right "
+                                                                "here.",
                                          !tr::missionRunning() && !inCar));
                 break;
             case Weapons:

@@ -119,6 +119,7 @@ namespace
     enum : uint16_t
     {
         SET_VAR_INT = 0x0004,               // global, value
+        SET_VAR_FLOAT = 0x0005,             // global, value
         TERMINATE = 0x004E,
         SET_CHAR_COORDINATES = 0x00A1,      // char, x, y, z (z <= -100: the ground); moves the vehicle it drives
         CREATE_CAR = 0x00A5,                // model, x, y, z, out handle (cars, bikes, boats)
@@ -374,6 +375,13 @@ namespace
     };
     constexpr int kOutfitGlobal = 0x215;  // the wardrobe's outfit index
     constexpr int kPlayerCharGlobal = 0x21C; // the player's char, as the main script keeps it (the wardrobe passes it)
+
+    // Saving anywhere (docs/LCS.md "Outfits and saving anywhere"): a save point's script (MAIN.SCM 0x177A3) sets
+    // global 6 to 1 and copies the safehouse's restart point (globals 0x219..0x21B) to globals 7..9 before its save menu;
+    // after a load the main script (0x7155) copies 7..9 back to 0x219.. and puts the player there. The trainer's save
+    // sets 7..9 to where the player stands, so the game loads there (from the street, the safehouse's point put him in
+    // the empty shell of Toni's flat, whose inside only exists after its door's script swapped the buildings).
+    constexpr int kSavedGlobal = 6, kRestartGlobal = 7; // 1 after a save point's save; the point x, y, z
 
     // The story missions: their index in the mission table (LOAD_AND_LAUNCH_MISSION_INTERNAL's n) and their text key,
     // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
@@ -1864,6 +1872,10 @@ namespace vcs::trainer
                 return (notice = "A mission is running: finish or fail it first", false);
             if (vehicleOf(ram, player(ram))) // the game leaves the menu shut while he drives (tried: nothing opened)
                 return (notice = "Get out of the vehicle first", false);
+            const uint32_t me = player(ram);
+            code.op(SET_VAR_INT).global(kSavedGlobal).i(1);
+            for (int k = 0; k < 3; ++k) // the game loads him where he stands
+                code.op(SET_VAR_FLOAT).global(kRestartGlobal + k).f(rdf(ram, me + kPos + 4u * k));
             code.op(ACTIVATE_SAVE_MENU);
             notice = "Save game";
             return true;

@@ -1298,8 +1298,25 @@ dressing block 0x12295..0x12478):
 **Save game** runs **0x03DD ACTIVATE_SAVE_MENU**: the save point's own menu, screens 42 / 44 / 45 / 48.
 - **Not during a mission:** a save holds no mission in progress, and the game's save points are shut then.
 - **Not in a vehicle:** the game does not open the menu there (tried: nothing opened, and the keys drove the car).
-- **What loading does:** a game saved in Chinatown loaded at the Saint Mark's safehouse, with the clock 6 hours on
-  (21:54 -> 03:58). That is the game's own behaviour for any save.
+- **Where a loaded game starts** (the user's report, 2026-12-13: "you don't appear where you should"). At first a game
+  saved in the street loaded at the Saint Mark's restart point (1138.8, -242.4) but at z 17.2, in a dark, untextured
+  shell. A save made inside the flat loaded at z 23.06, inside.
+  - **How the game does it:** the save point's script (MAIN.SCM 0x177A3, reached from each safehouse's block at
+    0x2C8E1 / 0x2CB26 / 0x2CDCE, which set the restart point in globals 0x219..0x21B and the safehouse number 1..3 in
+    global 0xD3) sets **global 6 = 1** and copies 0x219..0x21B to **globals 7..9**, then opens the menu. After a load
+    the main script (0x7155) copies 7..9 back to 0x219.. and the resumed save script puts the player there
+    (SET_PLAYER_COORDINATES at 0x179F2).
+  - **Why the shell:** the flat's inside is not an area of its own. Its door's script (0xD860) swaps two buildings
+    (0x03BB at (1165.8, -248.8, 19.9) and (1148.0, -241.0, 23.5), models -33 -> -34 and -35 -> -36) and sets the area
+    (**0x04C0 SET_AREA_VISIBLE**; CGame::currArea is **0x3D8430**, saved at +0xC of the simple variables, read back by
+    0x2F6358). Seen from the street, neither the area (tried: set while the menu was up, so the save held area 1) nor
+    LOAD_SCENE brings the inside back.
+  - **The fix:** the trainer's save sets global 6 = 1 and globals 7..9 to where the player stands, then opens the
+    menu. A loaded game starts where it was saved, in the area it was saved in.
+  - **Checked** (hidden, the rig card): saved in the Red Light District (1063.4, -306.3), it loaded there in area 0,
+    with the street around him. Saved inside the flat, it loaded inside (z 23.06, area 1).
+  - **Saves made before the fix** still start in the shell. The trainer's teleport gets him out.
+- **The clock:** saving moves it 6 hours on (21:54 -> 03:58), as at any save point.
 - **Checked** (hidden, a copy of the rig card): F5 > Player > Outfit > Avenging Angel put it on; in a car the list is
   greyed out with the reason; the tuxedo, then Save game, slot 2, Yes, OK; the next run loaded it in the tuxedo.
 
