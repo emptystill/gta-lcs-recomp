@@ -1316,6 +1316,18 @@ dressing block 0x12295..0x12478):
   - **Checked** (hidden, the rig card): saved in the Red Light District (1063.4, -306.3), it loaded there in area 0,
     with the street around him. Saved inside the flat, it loaded inside (z 23.06, area 1).
   - **Saves made before the fix** still start in the shell. The trainer's teleport gets him out.
+- **The radar after loading** (the user's report, 2026-12-13): a game saved in the street loaded without the radar.
+  - **Why:** after a load the script (0x48630, gated by global 6 == 1) calls the safehouse routine (0x2C257) with
+    global 0xD3, the safehouse he is in (-1 outside one). The routine calls 0x2C252, **DISPLAY_RADAR 0**
+    (**0x0586**, handler in FUN_0024DD28: 0 sets 0x3D9E08 = 1). Only the parts for safehouses 1..3 show it again.
+    Then the script sets global **0x45C** ("in a safehouse") to 1.
+  - **How it was found:** memory with and without the radar at the same spot, the differing 0/1 bytes poked one at
+    a time (0x3D9E08), then a write watch during the load.
+  - **The fix:** outside a mission, with 0xD3 -1, 0x45C 1 and the radar hidden for 30 running frames (only a
+    trainer save loaded outside a safehouse leaves that), the trainer runs DISPLAY_RADAR 1 and sets 0x45C to 0, as
+    leaving a safehouse does.
+  - **Checked:** the street save loads with the radar. A save made inside the flat loads with 0xD3 = 1 and the radar
+    hidden, as the game has it indoors, and the trainer leaves it alone.
 - **The clock:** saving moves it 6 hours on (21:54 -> 03:58), as at any save point.
 - **Checked** (hidden, a copy of the rig card): F5 > Player > Outfit > Avenging Angel put it on; in a car the list is
   greyed out with the reason; the tuxedo, then Save game, slot 2, Yes, OK; the next run loaded it in the tuxedo.

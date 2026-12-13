@@ -155,6 +155,7 @@ namespace
         DRESS_CHAR = 0x0358,                // char: the model named before, put on
         LOAD_ALL_MODELS_NOW = 0x0390,       // without it DRESS_CHAR ran on a model not loaded: the game thread died
         ACTIVATE_SAVE_MENU = 0x03DD,        // a save point's menu, wherever the player is
+        DISPLAY_RADAR = 0x0586,             // 0 hides it (0x3D9E08 = 1)
     };
 
     // Bytecode for one script: arguments carry a type byte (FUN_001094C8: 1 zero, 7 int8, 8 int16, 6 int32, 9 float;
@@ -382,6 +383,12 @@ namespace
     // sets 7..9 to where the player stands, so the game loads there (from the street, the safehouse's point put him in
     // the empty shell of Toni's flat, whose inside only exists after its door's script swapped the buildings).
     constexpr int kSavedGlobal = 6, kRestartGlobal = 7; // 1 after a save point's save; the point x, y, z
+    // After a load the script (0x48630) calls the safehouse's routine with global 0xD3 (the safehouse he is in, -1
+    // outside one): it hides the radar, and only a safehouse's own part shows it again. It then sets 0x45C (in a
+    // safehouse) to 1. A game saved from the trainer outside a safehouse comes back with 0xD3 -1, 0x45C 1 and the radar
+    // hidden for good; outside a mission nothing else leaves that, and the trainer shows the radar again.
+    constexpr int kSafehouseGlobal = 0xD3, kInSafehouseGlobal = 0x45C;
+    constexpr uint32_t kRadarHidden = 0x003D9E08u;
 
     // The story missions: their index in the mission table (LOAD_AND_LAUNCH_MISSION_INTERNAL's n) and their text key,
     // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
@@ -1442,6 +1449,20 @@ namespace lcs::trainer
         if (!running || !clockRuns)
             return;
         ++g_runFrames;
+        {
+            static int frames = 0;
+            const uint32_t space = rd32(rdram, kScriptSpacePtr);
+            const bool stuck = space && rdram[kMissionRunning] == 0 && rd32(rdram, kRadarHidden) == 1 &&
+                               static_cast<int32_t>(rd32(rdram, space + 4u * kSafehouseGlobal)) == -1 &&
+                               rd32(rdram, space + 4u * kInSafehouseGlobal) == 1;
+            frames = stuck ? frames + 1 : 0;
+            if (frames == 30)
+                queue([](uint8_t *, Scm &code, std::string &) {
+                    code.op(DISPLAY_RADAR).i(1);
+                    code.op(SET_VAR_INT).global(kInSafehouseGlobal).i(0);
+                    return true;
+                });
+        }
         if (alive(rdram, ped))
             holdValues(rdram, ped);
         if (!g_pending.empty())
