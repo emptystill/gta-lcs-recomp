@@ -350,6 +350,43 @@ namespace vcs::input
             bool mouseOwns = false;
         } g_direct;
 
+        // Behind a vehicle the game's own camera (run underneath, for its distance and its blocked view) is never asked
+        // to look higher than this. It was -0.07 (the game's own limit), but just past level, from about -0.02, the
+        // game's camera finds the ground in its way and comes in from 8.8 to 4.2 m at once; the distance here follows a
+        // pull-in like that within 0.05 s (meant for walls), so tilting the view up from level made the camera jump in by
+        // 4 m in a few frames (GitHub #7, "the free vehicle camera looks kind of weird when you move the mouse upward";
+        // measured in a slow upward sweep, parked and driving). At level it stays at its distance; this camera's own
+        // pitch is the mouse's anyway. LCS_CAR_GAME_ALPHA_MIN=-0.07 brings the old limit back.
+        float carGameAlphaMin()
+        {
+            static const float v = [] {
+                const char *e = std::getenv("LCS_CAR_GAME_ALPHA_MIN");
+                return e ? static_cast<float>(std::atof(e)) : 0.0f;
+            }();
+            return v;
+        }
+        bool carCameraClear()
+        {
+            static const bool on = [] {
+                const char *e = std::getenv("LCS_CAR_CAMERA_CLEAR");
+                return !(e && e[0] == '0');
+            }();
+            return on;
+        }
+        // Behind a vehicle, near the upper limit (GitHub #7): the last stretch the view slows down into
+        // (LCS_CAR_LIMIT_SOFT, rad; 0 a dead stop as before). Coming in towards the vehicle there as on foot was tried:
+        // the camera is about level with it, so the vehicle only rose 2 degrees in the picture (and grew).
+        float envFloat(const char *name, float def)
+        {
+            const char *e = std::getenv(name);
+            return e ? std::max(0.0f, static_cast<float>(std::atof(e))) : def;
+        }
+        float carLimitSoft()
+        {
+            static const float v = envFloat("LCS_CAR_LIMIT_SOFT", 0.15f);
+            return v;
+        }
+
         // directCameraResult's smoothing: the pivot's offset from the followed entity and the orbit's distance, taken
         // from the game's camera but eased (a bike's camera shakes with the lean and the bumps). Reset on a new mode /
         // CCam / entity.
@@ -645,7 +682,8 @@ namespace vcs::input
                             dstate.lastClock = L.gameClock ? rd32(L.gameClock) : 0u;
                         }
                         const float look = dmode == L.directCarMode ? m.carLook : m.mouseLook;
-                        const float turn = -dx * look, tilt = -up * look; // pitch: + looks down (the camera rises)
+                        const float turn = -dx * look;
+                        float tilt = -up * look; // pitch: + looks down (the camera rises)
                         if (frameAdvanced && g_cameraBehind.exchange(false))
                         {
                             // "camera behind" (tools/trailer.py): the heading behind the vehicle driven, else Toni
@@ -705,6 +743,12 @@ namespace vcs::input
                                     dstate.alpha += std::clamp((dstate.alpha0 - dstate.alpha) * k, -cap, cap);
                                 }
                             }
+                            // Behind a vehicle the view slows down into its upper limit instead of stopping dead at it
+                            // (GitHub #7, the user: the jump comes "approaching the limit, and only in a vehicle" - its
+                            // range is short, 0.45 rad, so a hand's sweep reached the stop at full speed). Up, the tilt
+                            // shrinks over the last carLimitSoft rad; down it is whole.
+                            if (inCar && tilt < 0.0f && carLimitSoft() > 1e-3f)
+                                tilt *= std::clamp((dstate.alpha - L.directCarAlphaMin) / carLimitSoft(), 0.0f, 1.0f);
                             dstate.alpha = std::clamp(dstate.alpha + tilt, inCar ? L.directCarAlphaMin : L.directAlphaMin,
                                                       inCar ? L.directCarAlphaMax : L.directAlphaMax);
                             {
@@ -715,10 +759,10 @@ namespace vcs::input
                             }
                             wrf(dcam + L.directBeta, dstate.beta);
                             wrf(dcam + L.directBetaTarget, dstate.beta);
-                            // behind a vehicle the game's own camera is never asked to look up past its own limit
-                            // (-0.07): looking up near the ground it kept finding the ground in its way and rose and
+                            // behind a vehicle the game's own camera is never asked to look up past carGameAlphaMin (level;
+                            // was -0.07, its own limit): looking up near the ground it kept finding the ground in its way and rose and
                             // fell by metres. This camera's result is the mouse's anyway (directCameraResult).
-                            const float gameAlpha = inCar && L.directFront ? std::max(dstate.alpha, -0.07f) : dstate.alpha;
+                            const float gameAlpha = inCar && L.directFront ? std::max(dstate.alpha, carGameAlphaMin()) : dstate.alpha;
                             wrf(dcam + L.directAlpha, gameAlpha);
                             wrf(dcam + L.directAlphaNeg, -gameAlpha);
                             // and its pitch speed stopped: the game eases its pitch toward its own target with it, and
@@ -1507,7 +1551,25 @@ namespace vcs::input
             // up a street) the road between them rises in front of the camera, and following it down put the camera
             // into that rise (the user's next report: "now it happens the other way, on streets going up").
             const float ground = minZ + std::max(0.0f, (o.slopeSet ? o.slope : 0.0f) * ahead);
-            pos[2] = std::max(pos[2], std::min(ground, pivot[2] + 3.0f));
+            // A soft floor, not a hard one (GitHub #7 - the user: tilting the view up "is not linear, it looks like a
+            // jump"). With max() the camera orbited down with the car fixed in the picture until, ~5.6 degrees up, it
+            // met the floor and stopped dead: from one frame to the next the car went from still to sliding down the
+            // picture at the mouse's full rate (0 -> 0.115 degrees a frame in a steady sweep on the Callahan Bridge).
+            // The smooth maximum (softplus, width w) slows the camera's descent gradually over ~10 degrees of mouse
+            // instead; at level it stands ~5 cm higher, looking down nothing changes. LCS_CAR_GROUND_SOFT=0: the
+            // hard floor.
+            static const float soft = [] {
+                const char *v = std::getenv("LCS_CAR_GROUND_SOFT");
+                return v ? std::max(0.0f, static_cast<float>(std::atof(v))) : 0.4f;
+            }();
+            const float floorZ = std::min(ground, pivot[2] + 3.0f);
+            if (soft > 1e-3f)
+            {
+                const float x = (pos[2] - floorZ) / soft;
+                pos[2] = floorZ + soft * (x > 0.0f ? x + std::log1p(std::exp(-x)) : std::log1p(std::exp(x)));
+            }
+            else
+                pos[2] = std::max(pos[2], floorZ);
         }
         else
             pos[2] = std::max(pos[2], std::min(minZ, pivot[2]));
@@ -1540,7 +1602,7 @@ namespace vcs::input
                 // ended at back into its alpha, so that read back always matched. As the game's camera never looks up
                 // it does not fight the ground on open road (excess 0 there), so this holds looking up too: on a hill
                 // behind the car the view goes over to the game's camera, above the grass.
-                const float given = std::max(d.alpha, -0.07f);
+                const float given = std::max(d.alpha, carGameAlphaMin());
                 excess = std::asin(std::clamp(-front[2], -1.0f, 1.0f)) - given;
                 // From 0.6 rad: on a bike the game's camera looks ~0.3 rad steeper than it was given with nothing in
                 // the way (its own bike geometry), alternating 0.33 <-> 0.38 from frame to frame; at the old 0.15 the
@@ -1607,6 +1669,29 @@ namespace vcs::input
             // stands where it is clear. Last, on its final place: the ease over to the game's camera (blend, above)
             // had taken it back toward the game's - which itself stood 0.4 m from that wall, inside its near plane.
             const float k = L.footCameraClear(pivot, pos);
+            if (k < 0.999f)
+                for (int i = 0; i < 3; ++i)
+                    pos[i] = pivot[i] + (pos[i] - pivot[i]) * k;
+        }
+        else if (inCar && L.footCameraClear && carCameraClear())
+        {
+            // Behind a vehicle the ground the camera keeps above is a plane through the vehicle (its eased height, its
+            // slope along the nose): a bank or a hill rising behind it is not in it. The game's camera came in for it,
+            // but only when given a pitch near the ground, so tilting the view up from level made this camera jump in
+            // by 4 m (GitHub #7); it is now given at most level (carGameAlphaMin) and the same line test as on foot
+            // keeps this camera out of the hill instead: the line from the pivot to 0.3 m above where it stands (the
+            // road under it is not a hit), no nearer than 0.45 of the way (closer, it is at the vehicle).
+            // LCS_CAR_CAMERA_CLEAR=0: off.
+            // Eased both ways (in over 0.1 s, out over 0.35 s): taken at once, as on foot, the line first touching a
+            // bank between the camera and the vehicle moved the camera 3 m in one frame.
+            const float test[3] = {pos[0], pos[1], pos[2] + 0.3f};
+            const float want = std::max(L.footCameraClear(pivot, test), 0.45f);
+            static float shown = 1.0f;
+            if (o.dt <= 0.0f)
+                shown = want;
+            else
+                shown += (want - shown) * (1.0f - std::exp(-o.dt / (want < shown ? 0.1f : 0.35f)));
+            const float k = shown;
             if (k < 0.999f)
                 for (int i = 0; i < 3; ++i)
                     pos[i] = pivot[i] + (pos[i] - pivot[i]) * k;

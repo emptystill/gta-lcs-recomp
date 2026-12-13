@@ -783,6 +783,43 @@ A second recorded ride (6116 frames, a bike, looking up at the limit) showed one
   at the camera is lower, and following it down put the camera into the road that rises between it and the vehicle.
   The slope now only ever raises the ground over the level one (as before the fix, uphill was fine).
 
+**Looking up from level jumped in (GitHub #7, 2026-12-13;** the report: "the free vehicle camera looks kind of weird
+when you move the mouse upward"). Found with a slow upward sweep (`mouse vel 0 -0.6`, every frame logged with
+`VCS_CAMRES_LOG=2`), parked and driving:
+- **On a flat road** (the Callahan Bridge) nothing jumps. The camera orbits down for the first ~0.1 rad, stops on the
+  ground (eased height - 0.4), and from there only the view tilts.
+- **By a bank or a hill behind the vehicle** (the park by the save), just past level (pitch -0.02) the game's camera,
+  given that pitch, found the ground and came in from 8.8 to 4.2 m at once. This camera's distance follows a pull-in
+  like that within 0.05 s (meant for walls), so it came in 4 m in ~10 frames: 0.38 m a frame, then 5 m from the car.
+- **The fix.** The game's camera behind a vehicle is given at most level (`carGameAlphaMin`, 0; was -0.07,
+  `LCS_CAR_GAME_ALPHA_MIN=-0.07` brings that back), so looking up does not pull it in. Alone, that left this camera at
+  8.8 m inside the rising grass. The foot camera's line test (`lcs_camwall`) now runs behind a vehicle too:
+  - the line goes from the pivot to 0.3 m above where the camera stands, so the road under it is not a hit;
+  - the camera comes in no nearer than 0.45 of the way;
+  - it moves in over 0.1 s and back out over 0.35 s (taken at once, as on foot, it moved 3 m in one frame).
+
+  `LCS_CAR_CAMERA_CLEAR=0` turns the line test off.
+- **Checked.** The same sweep by the bank: at most 0.1 m a frame, the distance 8.8 m throughout, above the grass with
+  the car in the picture. The bridge is unchanged (no hits there).
+- **The jump the user meant** (their answer: "it is not the position, it is the movement with the mouse looking up:
+  not linear, a jump"). It happens on a flat road too.
+  - **Before:** in the bridge sweep, the car's place in the picture held still while the camera orbited down, until
+    5.6° up. In the frame the camera met its floor, the car went from still to sliding down the picture at the
+    mouse's full rate (0 -> 0.115° a frame): the motion changed from an orbit to a tilt in place.
+  - **The fix:** the floor is now a smooth maximum (softplus, width 0.4 m; `LCS_CAR_GROUND_SOFT`, 0 the hard floor).
+  - **Measured:** the car's slide now builds up over ~12° of mouse (0.11 -> 0.56° per 6 frames). At level the camera
+    stands ~5 cm higher than before.
+- **Near the limit** (the user: the jump is felt "approaching the limit, and only in a vehicle"). The vehicle's range
+  up is short (0.45 rad), so a hand's sweep reached the hard stop at full speed. The tilt up now shrinks over the
+  last 0.15 rad (`LCS_CAR_LIMIT_SOFT`, 0 the hard stop); down it is whole.
+  - **Measured:** in the bridge sweep the view slows from 0.115° a frame to nothing over ~1.5 s instead of stopping
+    in a frame.
+  - **Tried and dropped:** coming in towards the vehicle near the limit, as on foot. The camera is about level with
+    the vehicle there, so it rose only 2° in the picture and grew.
+- **Still to do.** Looking up, the car sits at the bottom edge of the picture, because the view keeps the mouse's pitch
+  once the camera is on the ground. Other vehicles are not in the line test, so the camera can still go into a car
+  parked behind.
+
 Not yet: the game's camera collision
 (walls) works on its own camera, not this one - only its distance carries over.
 
