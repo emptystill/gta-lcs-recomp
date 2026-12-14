@@ -396,6 +396,8 @@ namespace
     constexpr int kSafehouseGlobal = 0xD3, kInSafehouseGlobal = 0x45C;
     constexpr uint32_t kRadarHidden = 0x003D9E08u;
     constexpr uint32_t kAfterLoadMs = 10000u; // the window after a load (game milliseconds)
+    constexpr uint32_t kStuckMs = 2000u;      // how long the state must hold before the trainer acts
+    constexpr int kFlatSwappedGlobal = 0x46B; // 1 while the flat's inside is swapped in (its door's script, 0xD860)
     uint32_t g_loadedAt = 0;  // the game clock when a load was seen
     bool g_afterLoad = false; // within kAfterLoadMs of it, the radar not yet seen to
 
@@ -1558,16 +1560,26 @@ namespace lcs::trainer
             return;
         ++g_runFrames;
         {
-            static int frames = 0;
+            static uint32_t stuckSince = 0;
+            static bool wasStuck = false;
             const uint32_t space = rd32(rdram, kScriptSpacePtr);
-            if (g_afterLoad && rd32(rdram, kGameClock) - g_loadedAt > kAfterLoadMs)
+            const uint32_t now = rd32(rdram, kGameClock);
+            if (g_afterLoad && now - g_loadedAt > kAfterLoadMs)
                 g_afterLoad = false;
-            const bool stuck = g_afterLoad && space && rdram[kMissionRunning] == 0 && rd32(rdram, kRadarHidden) == 1 &&
+            // outdoors only (area 0, the flat's inside not swapped in): inside Toni's flat after walking in, the
+            // globals read the same for good (0x45C 1, 0xD3 -1, the radar hidden), and clearing 0x45C there took
+            // its icons and its way out away (the user's report, 2026-12-13, seen in their running game's memory)
+            const bool stuck = g_afterLoad && space && rdram[kMissionRunning] == 0 && rdram[kCurrArea] == 0 &&
+                               rd32(rdram, space + 4u * kFlatSwappedGlobal) == 0 &&
+                               rd32(rdram, kRadarHidden) == 1 &&
                                static_cast<int32_t>(rd32(rdram, space + 4u * kSafehouseGlobal)) == -1 &&
                                rd32(rdram, space + 4u * kInSafehouseGlobal) == 1;
-            frames = stuck ? frames + 1 : 0;
-            if (frames == 30)
+            if (stuck && !wasStuck)
+                stuckSince = now;
+            wasStuck = stuck;
+            if (stuck && now - stuckSince >= kStuckMs) // held 2 s of game time (not 30 frames: 0.25 s at 120 fps)
             {
+                wasStuck = false;
                 g_afterLoad = false;
                 queue([](uint8_t *, Scm &code, std::string &) {
                     std::fprintf(stderr, "[trainer] radar shown again after a load outside a safehouse%c", 10);

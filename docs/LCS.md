@@ -1364,7 +1364,14 @@ dressing block 0x12295..0x12478):
     made again (no player ped, then one: MAIN.SCM 0x48600 creates him at 0x219..0x21B, then runs the post-load part
     at 0x48627). A first try took a jump of more than 3 s of the game clock (CTimer::m_snTimeInMilliseconds 0x3D9B70,
     saved with the game) for a load: on the user's machine walking into the flat (its scene loading) jumped it too,
-    and the flat broke the same way. How it was found: a write watch on 0x45C (`VCS_WATCH=17EBB70,17EBB74`; the watch now also prints
+    and the flat broke the same way. That still broke it in the user's own runs (the exe started directly; not
+    under `run.py --control`, where a recorded session of the same steps worked): read from the running process
+    (ReadProcessMemory on its 32 MB RDRAM block, found as the committed block whose 0x3CF0F4 points into it), inside
+    the flat 0x45C was 0 with the radar shown, and `interio`'s stack slots held the way in, not its zone check's
+    way out (the loop at 0x2C6C4: 0x46B 1 and the player not in zone LITTLEI -> 0x45C 0) - the trainer's check had
+    fired. Inside the flat after walking in, the globals read that state for good, so the window after a load was
+    the only guard. Now the check also needs the outdoors (CGame::currArea 0) and the flat's inside not swapped in
+    (global 0x46B 0), held for 2 s of game time (30 frames were 0.25 s at 120 fps). How it was found: a write watch on 0x45C (`VCS_WATCH=17EBB70,17EBB74`; the watch now also prints
     the running script's name and IP when a0 / s0 / s1 is one) showed the game's 1, then the trainer's 0. `trainer
     scripts [NAME]` on the control channel lists the active scripts (IP, the stack words; all of NAME's words); the
     stack pointer is not among the first ones, so stale return addresses stay in the stack slots and show the path
