@@ -1354,6 +1354,21 @@ dressing block 0x12295..0x12478):
     leaving a safehouse does.
   - **Checked:** the street save loads with the radar. A save made inside the flat loads with 0xD3 = 1 and the radar
     hidden, as the game has it indoors, and the trainer leaves it alone.
+  - **It broke the flat** (the user's report, 2026-12-13, v0.1.6: with any game, out of the flat and back in, its
+    icons were gone - no door out, no wardrobe, no save; and walking on into the empty building below, a game saved
+    there loaded in that "underworld"). Walking in passes through the same state: the flat's script (`interio`, its
+    loop at 0x2C6BC; the way in at 0x2C814: 0x45C 0, global 0x8FB 0, the player within 1.5 m of the door, globals
+    0x9E1..0x9E3 = (1147.6, -262.9, 16.2)) sets 0x45C to 1 and hides the radar while 0xD3 stays -1, and the trainer
+    cleared 0x45C 30 frames later. The flat's script then took him for gone: its way out (the locate at (1146.47,
+    -246.03, 22.45)) needs 0x45C 1. Now the check only runs in the 10 s (game time) after a load - the clock,
+    CTimer::m_snTimeInMilliseconds 0x3D9B70, is saved with the game, so a load is a jump of more than 3 s, or the
+    game starting. How it was found: a write watch on 0x45C (`VCS_WATCH=17EBB70,17EBB74`; the watch now also prints
+    the running script's name and IP when a0 / s0 / s1 is one) showed the game's 1, then the trainer's 0. `trainer
+    scripts [NAME]` on the control channel lists the active scripts (IP, the stack words; all of NAME's words); the
+    stack pointer is not among the first ones, so stale return addresses stay in the stack slots and show the path
+    taken. Checked: a normal card, out (teleported onto the way out) and in (onto the door) twice: 0x45C 1 inside,
+    the way out working each time; the street save still loads with the radar; the user's game saved in the empty
+    building, moved to the door, went in and out again.
 - **The clock:** saving moves it 6 hours on (21:54 -> 03:58), as at any save point.
 - **Checked** (hidden, a copy of the rig card): F5 > Player > Outfit > Avenging Angel put it on; in a car the list is
   greyed out with the reason; the tuxedo, then Save game, slot 2, Yes, OK; the next run loaded it in the tuxedo.

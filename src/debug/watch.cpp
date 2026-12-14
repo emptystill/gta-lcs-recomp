@@ -65,6 +65,23 @@ void ps2WriteWatchHit(uint32_t guestAddr, uint32_t size, uint64_t value, const c
                  op, guestAddr, size, static_cast<unsigned long long>(value), ctx ? ctx->pc : 0u, ctx ? GPR_U32(ctx, 31) : 0u,
                  ctx ? GPR_U32(ctx, 29) : 0u, ctx ? GPR_U32(ctx, 4) : 0u, ctx ? GPR_U32(ctx, 16) : 0u,
                  ctx ? GPR_U32(ctx, 17) : 0u);
+    if (g_watchRam && ctx) // a register that may be a CRunningScript: its name (+0x10) and IP (+0x18)
+        for (int r : {4, 16, 17})
+        {
+            const uint32_t p = GPR_U32(ctx, r) & 0x01FFFFFFu;
+            if (p < 0x100000u || p + 0x20u > 0x02000000u)
+                continue;
+            char name[9] = {};
+            std::memcpy(name, g_watchRam + p + 0x10, 8);
+            bool text = name[0] != 0;
+            for (char c : name)
+                if (c && (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_')
+                    text = false;
+            uint32_t ip;
+            std::memcpy(&ip, g_watchRam + p + 0x18, 4);
+            if (text)
+                std::fprintf(stderr, "[watch]   script r%d %s ip=0x%x\n", r, name, ip);
+        }
     if (g_watchStack && ctx)
         std::fprintf(stderr, "[watch]   s2-s7 %08x %08x %08x %08x %08x %08x stack%s\n", GPR_U32(ctx, 18), GPR_U32(ctx, 19),
                      GPR_U32(ctx, 20), GPR_U32(ctx, 21), GPR_U32(ctx, 22), GPR_U32(ctx, 23), stackCallers(ctx).c_str());

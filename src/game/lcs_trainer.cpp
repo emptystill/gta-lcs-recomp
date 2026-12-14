@@ -390,9 +390,14 @@ namespace
     // After a load the script (0x48630) calls the safehouse's routine with global 0xD3 (the safehouse he is in, -1
     // outside one): it hides the radar, and only a safehouse's own part shows it again. It then sets 0x45C (in a
     // safehouse) to 1. A game saved from the trainer outside a safehouse comes back with 0xD3 -1, 0x45C 1 and the radar
-    // hidden for good; outside a mission nothing else leaves that, and the trainer shows the radar again.
+    // hidden for good; the trainer shows the radar again and clears 0x45C - only in the first seconds after a load:
+    // walking into Toni's flat passes through the same state (0x45C 1, the radar hidden, 0xD3 still -1 until the
+    // flat's routine ends), and clearing 0x45C there broke the flat (no door out, no wardrobe, no save; 2026-12-13).
     constexpr int kSafehouseGlobal = 0xD3, kInSafehouseGlobal = 0x45C;
     constexpr uint32_t kRadarHidden = 0x003D9E08u;
+    constexpr uint32_t kAfterLoadMs = 10000u; // the window after a load (game milliseconds)
+    uint32_t g_loadedAt = 0;  // the game clock when a load was seen
+    bool g_afterLoad = false; // within kAfterLoadMs of it, the radar not yet seen to
 
     // Toni's flat in Saint Mark's is the only safehouse with an inside: its door's script (MAIN.SCM 0xD860) swaps two
     // buildings for the inside (0x03BB) and sets the area. Taken back there from the street he lands in the empty shell
@@ -1234,6 +1239,25 @@ namespace
             tr::setOutfit(std::atoi(w[1].c_str()));
             return answerWhenDone();
         }
+        if (verb == "scripts" && g_rdram) // the active scripts: name, IP, then the script's words +0x1C.. (its stacks)
+        {
+            const uint8_t *ram = g_rdram;
+            std::string out = "ok";
+            int n = 0;
+            for (uint32_t s = rd32(ram, kActiveScripts); s && n < 200; s = rd32(ram, s), ++n)
+            {
+                char name[9] = {};
+                std::memcpy(name, ram + s + kScriptName, 8);
+                for (char &c : name)
+                    if (c && (c < 33 || c > 126))
+                        c = '?';
+                out += fmt(" | %s ip=%x", name, rd32(ram, s + kScriptIp));
+                const bool all = w.size() >= 2 && w[1] == name; // scripts NAME: all its words
+                for (uint32_t o = all ? 0x0 : 0x1C; o < (all ? kScriptSize : 0x54); o += 4)
+                    out += all ? fmt(" %x:%x", o, rd32(ram, s + o)) : fmt(" %x", rd32(ram, s + o));
+            }
+            return reply(out);
+        }
         if (verb == "savegame") // the menu's Save game: the save menu opens
         {
             tr::openSaveMenu();
@@ -1410,8 +1434,16 @@ namespace lcs::trainer
         const uint32_t clock = rd32(rdram, kGameClock);
         // the clock stands still in the pause menu and on loading screens: nothing then
         g_stillFrames = clock == g_lastClock ? g_stillFrames + 1 : 0;
-        g_lastClock = clock;
         const bool inGame = ped && rd32(rdram, kScriptSpacePtr) != 0u;
+        {
+            // a game loaded: the clock (saved with the game) jumps, or the game starts. Opens the radar check's window.
+            static bool wasInGame = false;
+            const bool jumped = clock > g_lastClock + 3000u || clock + 3000u < g_lastClock;
+            if (inGame && (!wasInGame || jumped))
+                g_loadedAt = clock, g_afterLoad = true;
+            wasInGame = inGame;
+        }
+        g_lastClock = clock;
         const bool running = inGame && g_stillFrames < 3;
         g_ready.store(running, std::memory_order_relaxed);
         g_inVehicle.store(inGame && vehicleOf(rdram, ped) != 0, std::memory_order_relaxed);
@@ -1524,16 +1556,22 @@ namespace lcs::trainer
         {
             static int frames = 0;
             const uint32_t space = rd32(rdram, kScriptSpacePtr);
-            const bool stuck = space && rdram[kMissionRunning] == 0 && rd32(rdram, kRadarHidden) == 1 &&
+            if (g_afterLoad && rd32(rdram, kGameClock) - g_loadedAt > kAfterLoadMs)
+                g_afterLoad = false;
+            const bool stuck = g_afterLoad && space && rdram[kMissionRunning] == 0 && rd32(rdram, kRadarHidden) == 1 &&
                                static_cast<int32_t>(rd32(rdram, space + 4u * kSafehouseGlobal)) == -1 &&
                                rd32(rdram, space + 4u * kInSafehouseGlobal) == 1;
             frames = stuck ? frames + 1 : 0;
             if (frames == 30)
+            {
+                g_afterLoad = false;
                 queue([](uint8_t *, Scm &code, std::string &) {
+                    std::fprintf(stderr, "[trainer] radar shown again after a load outside a safehouse%c", 10);
                     code.op(DISPLAY_RADAR).i(1);
                     code.op(SET_VAR_INT).global(kInSafehouseGlobal).i(0);
                     return true;
                 });
+            }
         }
         if (alive(rdram, ped))
             holdValues(rdram, ped);
