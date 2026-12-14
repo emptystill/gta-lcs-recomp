@@ -1360,13 +1360,16 @@ dressing block 0x12295..0x12478):
     loop at 0x2C6BC; the way in at 0x2C814: 0x45C 0, global 0x8FB 0, the player within 1.5 m of the door, globals
     0x9E1..0x9E3 = (1147.6, -262.9, 16.2)) sets 0x45C to 1 and hides the radar while 0xD3 stays -1, and the trainer
     cleared 0x45C 30 frames later. The flat's script then took him for gone: its way out (the locate at (1146.47,
-    -246.03, 22.45)) needs 0x45C 1. Now the check only runs in the 10 s (game time) after a load - the clock,
-    CTimer::m_snTimeInMilliseconds 0x3D9B70, is saved with the game, so a load is a jump of more than 3 s, or the
-    game starting. How it was found: a write watch on 0x45C (`VCS_WATCH=17EBB70,17EBB74`; the watch now also prints
+    -246.03, 22.45)) needs 0x45C 1. Now the check only runs in the 10 s (game time) after a load, seen as the player
+    made again (no player ped, then one: MAIN.SCM 0x48600 creates him at 0x219..0x21B, then runs the post-load part
+    at 0x48627). A first try took a jump of more than 3 s of the game clock (CTimer::m_snTimeInMilliseconds 0x3D9B70,
+    saved with the game) for a load: on the user's machine walking into the flat (its scene loading) jumped it too,
+    and the flat broke the same way. How it was found: a write watch on 0x45C (`VCS_WATCH=17EBB70,17EBB74`; the watch now also prints
     the running script's name and IP when a0 / s0 / s1 is one) showed the game's 1, then the trainer's 0. `trainer
     scripts [NAME]` on the control channel lists the active scripts (IP, the stack words; all of NAME's words); the
     stack pointer is not among the first ones, so stale return addresses stay in the stack slots and show the path
-    taken. Checked: a normal card, out (teleported onto the way out) and in (onto the door) twice: 0x45C 1 inside,
+    taken. Checked: a normal card, out (teleported onto the way out) and in (walked in through the door with the
+    `gamepad` command; and teleported onto the door) twice: 0x45C 1 inside, the radar hidden there,
     the way out working each time; the street save still loads with the radar; the user's game saved in the empty
     building, moved to the door, went in and out again.
 - **The clock:** saving moves it 6 hours on (21:54 -> 03:58), as at any save point.

@@ -1436,11 +1436,15 @@ namespace lcs::trainer
         g_stillFrames = clock == g_lastClock ? g_stillFrames + 1 : 0;
         const bool inGame = ped && rd32(rdram, kScriptSpacePtr) != 0u;
         {
-            // a game loaded: the clock (saved with the game) jumps, or the game starts. Opens the radar check's window.
+            // a game loaded: the player is made again (MAIN.SCM 0x48600 creates him, then runs the post-load safehouse
+            // part). Opens the radar check's window. Not a jump of the game clock: walking into Toni's flat loads its
+            // scene, the clock jumped there too, and the check broke the flat again.
             static bool wasInGame = false;
-            const bool jumped = clock > g_lastClock + 3000u || clock + 3000u < g_lastClock;
-            if (inGame && (!wasInGame || jumped))
+            if (inGame && !wasInGame)
+            {
                 g_loadedAt = clock, g_afterLoad = true;
+                std::fprintf(stderr, "[trainer] game loaded (clock %u)%c", clock, 10);
+            }
             wasInGame = inGame;
         }
         g_lastClock = clock;
