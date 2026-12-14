@@ -149,6 +149,10 @@ namespace
         LOAD_SCENE = 0x03D0,
         SET_UPSIDEDOWN_CAR_NOT_DAMAGED = 0x03F2,
         SET_CAR_FORWARD_SPEED = 0x04BF,
+        SET_FADING_COLOUR = 0x016E,         // r, g, b
+        DO_FADE = 0x016F,                   // ms, 0 out (to the colour) / 1 in
+        SET_MISSION_RESTART = 0x0593,       // x, y, z, heading: where a failed mission restarts (0x42B160; MAIN.SCM's
+                                            // givers set it before each launch)
         LOAD_AND_LAUNCH_MISSION_INTERNAL = 0x041C, // n: MAIN.SCM's mission n from the table at 0x65E170 (docs/LCS.md)
         // the safehouse wardrobe's three (MAIN.SCM 0x12295..0x12478: GTA3's 0x0352 / 0x038B / 0x0353 + 5)
         UNDRESS_CHAR = 0x0357,              // char, model name (8 bytes, no type byte)
@@ -390,12 +394,26 @@ namespace
     constexpr int kSafehouseGlobal = 0xD3, kInSafehouseGlobal = 0x45C;
     constexpr uint32_t kRadarHidden = 0x003D9E08u;
 
+    // Toni's flat in Saint Mark's is the only safehouse with an inside: its door's script (MAIN.SCM 0xD860) swaps two
+    // buildings for the inside (0x03BB) and sets the area. Taken back there from the street he lands in the empty shell
+    // below its floor; the door script's own steps (its enter routine 0xD795, the light 0xD7D1, the swaps, global
+    // 0x46B) put him on the floor in area 1, but the rooms stayed dark and bare. A mission started in the flat brings
+    // him back outside its door instead: the alley floor beside the row of outfit pickups MAIN.SCM 0x1704A.. places
+    // at x 1148.87, y -247..-237 (z 16.96). Not on that row: landed on its first pickup he took it - a new player ped,
+    // a 6 s stall and a trip back inside. Other spots nearby land on roofs (ground found at z 21..45).
+    constexpr uint32_t kCurrArea = 0x003D8430u; // CGame::currArea (0 outdoors; saved at +0xC of the simple variables)
+    constexpr float kFlatX = 1138.8f, kFlatY = -242.4f, kFlatDoorX = 1151.2f, kFlatDoorY = -247.0f;
+    // TheCamera (docs/LCS.md "Mouse camera"): the active CCam's mode, 4 behind him on foot, 18 behind his vehicle
+    constexpr uint32_t kTheCamera = 0x0043BBF0u, kActiveCam = 0x10Cu, kCam0 = 0x220u, kCamStride = 0x2B0u, kCamMode = 0x40u;
+    constexpr uint32_t kCamFollowPed = 4u, kCamFollowCar = 18u;
+
     // The story missions: their index in the mission table (LOAD_AND_LAUNCH_MISSION_INTERNAL's n) and their text key,
     // found from MAIN.SCM's mission table and each mission's first key (docs/LCS.md "Missions"), in each giver's order:
     // Vincenzo, Salvatore (Portland), JD, Ma Cipriani, Maria, Salvatore (Staunton), Ray, Donald Love, Ned Burner,
     // Salvatore (Shoreside), Donald Love (Shoreside), Toshiko - the story's 70.
-    // x, y, z: where its giver's marker is - the main script's check before it launches the mission (MAIN.SCM's
-    // dispatch block 0x268B5..0x28CDF, the coordinates before each giver's launches; docs/LCS.md "Missions")
+    // x, y, z: where a failed mission restarts - each giver's script sets it (0x0593) just before it launches the
+    // mission (MAIN.SCM's dispatch block 0x268B5..0x28CDF; docs/LCS.md "Missions"). Where the player is put to start
+    // it is kGiverMarkers below; a giver missing there starts it at this point.
     struct MissionDef
     {
         int index;
@@ -474,6 +492,27 @@ namespace
         {116, "TOSH3", 310.0f, -1373.0f, 25.0f},
         {117, "TOSH4", 310.0f, -1373.0f, 25.0f},
     };
+    // Each giver's marker, where walking in starts the mission: the point its script (VICGOV, SALGOV, ...) waits for
+    // the player at (the locals before its locate loop, MAIN.SCM 0x26811..0x28BFE). Salvatore's routine (0x83D1) puts
+    // him there too, after the opening camera, facing 90 degrees. Started from the restart point instead, Driving Mr.
+    // Leone began 140 m down the hill from Salvatore, who drove off to be caught. z -100: the ground.
+    struct GiverMarker
+    {
+        int first, last; // the missions' indices
+        float x, y, z;
+    };
+    constexpr GiverMarker kGiverMarkers[] = {
+        {48, 53, 1127.2f, -1108.3f, -100.0f},  // Vincenzo
+        {54, 61, 1455.7f, -187.3f, 55.3f},     // Salvatore (Portland)
+        {62, 70, 895.1f, -425.6f, 13.9f},      // JD
+        {71, 75, 1219.8f, -319.7f, 27.4f},     // Ma Cipriani
+        {76, 80, 1116.4f, -481.2f, -100.0f},   // Maria
+        {87, 91, -174.9f, -314.9f, -100.0f},   // Ray
+        {99, 102, 18.1f, -1125.3f, 26.45f},    // Ned Burner
+        {103, 103, 1455.7f, -187.3f, 55.3f},   // Salvatore's first Shoreside job, given in Portland
+        {107, 107, 1455.7f, -187.3f, 55.3f},   // and his last
+        {114, 117, 323.1f, -1360.8f, 27.43f},  // Toshiko
+    };
     std::unordered_map<int, int> g_vehicleClass; // model -> class (0 car, 1 boat, 5 bike, ...)
 
     struct Saved
@@ -483,9 +522,13 @@ namespace
     };
     Saved g_saved; // game thread
     // where a mission started from the trainer took the player from, and its state: 0 none, 1 launched (waiting for
-    // the mission-running byte), 2 running, 3 ended (going back after a moment) - game thread
+    // the mission-running byte), 2 running, 3 ended (going back after a moment), 4 fading out before the move - game
+    // thread
     Saved g_missionReturn;
     int g_missionReturnState = 0;
+    double g_missionFadeAt = 0.0; // state 4: when the fade out began
+    bool g_missionFromFlat = false; // started inside Toni's flat: back outside its door
+    constexpr int kReturnFadeOutMs = 700, kReturnFadeInMs = 800; // and half a second all black between
     double missionClock()
     {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1380,8 +1423,8 @@ namespace lcs::trainer
             if (std::getenv("LCS_MISSION_RETURN_LOG") && lastLogged != g_missionReturnState * 2 + (on ? 1 : 0))
             {
                 lastLogged = g_missionReturnState * 2 + (on ? 1 : 0);
-                std::fprintf(stderr, "[trainer] mission return: state %d, mission %d, still %d%c", g_missionReturnState, on ? 1 : 0,
-                             g_stillFrames, 10);
+                std::fprintf(stderr, "[trainer] mission return: state %d, mission %d, still %d, t %.2f%c", g_missionReturnState,
+                             on ? 1 : 0, g_stillFrames, missionClock(), 10);
             }
             if (g_missionReturnState == 1 && on)
                 g_missionReturnState = 2;
@@ -1401,13 +1444,42 @@ namespace lcs::trainer
                 g_missionAliveSince = 0.0;
             else if (g_missionAliveSince == 0.0)
                 g_missionAliveSince = missionClock();
+            // and with the camera following him again: after "Wasted" the game's hints keep it on the hospital for a while
+            // (the first death's tutorial: fixed shots, mode 15, for about 25 s; moved then, he was back but the picture
+            // stayed there). A minute at most.
+            const uint32_t active = std::min<uint32_t>(rdram[kTheCamera + kActiveCam], 2u);
+            const uint32_t camMode = rd32(rdram, kTheCamera + kCam0 + active * kCamStride + kCamMode) & 0xFFFFu;
+            static double followingSince = 0.0; // for 1.5 s: between the tutorial's shots it follows him for a moment
+            if (camMode != kCamFollowPed && camMode != kCamFollowCar)
+                followingSince = 0.0;
+            else if (followingSince == 0.0)
+                followingSince = missionClock();
+            const bool following = followingSince != 0.0 && missionClock() - followingSince > 1.5;
             if (g_missionReturnState == 3 && missionClock() - g_missionEndedAt > 4.0 && alive && g_missionAliveSince != 0.0 &&
-                missionClock() - g_missionAliveSince > 2.0 && g_stillFrames == 0)
+                missionClock() - g_missionAliveSince > 2.0 && g_stillFrames == 0 &&
+                (following || missionClock() - g_missionEndedAt > 60.0))
+            {
+                // the move behind a fade to black, as the game's own scripts hide one (the save point's: 0x179xx)
+                g_missionReturnState = 4;
+                g_missionFadeAt = missionClock();
+                queue([](uint8_t *, Scm &code, std::string &) {
+                    code.op(SET_FADING_COLOUR).i(0).i(0).i(0);
+                    code.op(DO_FADE).i(kReturnFadeOutMs).i(0);
+                    return true;
+                });
+            }
+            else if (g_missionReturnState == 4 && missionClock() - g_missionFadeAt > kReturnFadeOutMs / 1000.0 + 0.5 &&
+                     g_stillFrames == 0)
             {
                 g_missionReturnState = 0;
                 const Saved back = g_missionReturn;
-                queue([back](uint8_t *ram, Scm &code, std::string &notice) {
-                    moveTo(ram, code, back.x, back.y, back.z);
+                const bool flat = g_missionFromFlat && rd32(rdram, kCurrArea) == 0;
+                queue([back, flat](uint8_t *ram, Scm &code, std::string &notice) {
+                    if (flat)
+                        moveTo(ram, code, kFlatDoorX, kFlatDoorY, -100.0f);
+                    else
+                        moveTo(ram, code, back.x, back.y, back.z);
+                    code.op(DO_FADE).i(kReturnFadeInMs).i(1);
                     notice = "Back where you started the mission";
                     return true;
                 });
@@ -1854,9 +1926,21 @@ namespace vcs::trainer
             const uint32_t car = vehicleOf(ram, ped);
             const uint32_t at = car ? car : ped;
             g_missionReturn = {true, rdf(ram, at + kPos), rdf(ram, at + kPos + 4), rdf(ram, at + kPos + 8)};
+            g_missionFromFlat = rd32(ram, kCurrArea) == 1 && std::fabs(g_missionReturn.x - kFlatX) < 15.0f &&
+                                std::fabs(g_missionReturn.y - kFlatY) < 15.0f;
             g_missionReturnState = 1; // waiting for the mission to start
             if (def)
-                moveTo(ram, code, def->x, def->y, def->z + 1.0f);
+            {
+                const GiverMarker *at = nullptr;
+                for (const GiverMarker &g : kGiverMarkers)
+                    if (index >= g.first && index <= g.last)
+                        at = &g;
+                if (at)
+                    moveTo(ram, code, at->x, at->y, at->z < -99.0f ? at->z : at->z + 1.0f);
+                else
+                    moveTo(ram, code, def->x, def->y, def->z + 1.0f);
+                code.op(SET_MISSION_RESTART).f(def->x).f(def->y).f(def->z).i(0); // as the giver's script does
+            }
             code.op(LOAD_AND_LAUNCH_MISSION_INTERNAL).i(index);
             notice = "Mission: " + name + (flying ? " (free camera off)" : "");
             return true;

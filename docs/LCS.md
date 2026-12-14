@@ -1258,6 +1258,32 @@ first), then moves him back - "Back where you started the mission". Another miss
 Checked: Driving Mr. Leone from the safehouse started at (1379, -301); Toni killed, respawned at the hospital
 (1144, -589), then back at the safehouse. `LCS_MISSION_RETURN_LOG=1` logs the states.
 
+**Marker, not retry point (2026-12-13).** The user: in Driving Mr. Leone Toni appeared away from the point and had to
+chase Leone's car to start it. Those coordinates are not the markers: each launch block runs 0x0593
+SET_MISSION_RESTART(x, y, z, heading) first (writes 0x42B160 and the flag 0x3D9E00), the point a failed mission
+restarts from. The giver's script (SALGOV, VICGOV...) waits at the marker - the locate before its launch - and puts
+Toni there itself: Salvatore's 0x83D1 shows him at (1482.65, -170.91) for its camera, then at the marker (1455.7,
+-187.3, 55.3) heading 90, then launches. `kGiverMarkers` holds them per mission range: Vincenzo (1127.2, -1108.3),
+Salvatore (1455.7, -187.3, 55.3; also his two Staunton missions 103 and 107, given in Portland), JD (895.1, -425.6,
+13.9), Ma (1219.8, -319.7, 27.4), Maria (1116.4, -481.2), Ray (-174.9, -314.9), Ned (18.1, -1125.3, 26.45), Toshiko
+(323.1, -1360.8, 27.43); z -100 finds the ground. The others keep `kStoryMissions`' point. The launch script moves him
+to the marker, then runs 0x0593 with the table's retry point as the game would, then LOAD_AND_LAUNCH. Checked: SAL8
+starts at (1455.7, -187.7) next to Salvatore, the yellow car blip waiting; before, at (1379, -301) the car sat in the
+street or drove off (when another mission's 0x0593 was still set).
+
+**The way back behind a fade (2026-12-13).** The user: the jump back was abrupt. The trainer now fades to black first
+(SET_FADING_COLOUR 0x016E 0,0,0; DO_FADE 0x016F 700 ms out), waits 0.5 s in black, moves him and fades in (800 ms).
+It starts only once the game's own camera follows him again - TheCamera 0x43BBF0, the active cam byte +0x10C, the
+mode at +0x220 + cam * 0x2B0 + 0x40 is 4 (on foot) or 18 (in a vehicle) for 1.5 s - because the first death plays a
+hospital tutorial (~38 s of fixed shots, mode 15) that kept its camera at the hospital when he was moved under it; 60 s
+after the end it goes anyway. Toni's flat: taken back inside from the street he lands in the empty shell below its
+floor (the inside only exists after its door's script, MAIN.SCM 0xD860, swapped the buildings, 0x03BB, and set area
+1); running the door script's steps ourselves put him on the floor in area 1 but the rooms stayed dark and bare. So a
+mission started in the flat (area 1, within 15 m of it) brings him back outside its door, in the alley at (1151.2,
+-247.0, 17.3). Not 2 m west: the row of outfit pickups MAIN.SCM places at x 1148.87, y -247..-237 - landed on the first
+he took it (a new player ped, a 6 s stall, back inside). Checked: SAL8 from the flat and from the street, Toni killed,
+hospital, tutorial, black, then the alley facing the red door / the street spot, the radar there.
+
 **Handles.** The player commands take the player's index (0); the char and car commands a pool handle, index << 8 |
 the pool's flags byte (CPool::GetAt 0x112068 / 0x111FF8). The trainer computes them on the host: peds `*(0x3D5AE8)`
 {entries, flags} 0xCD0 each (the player is index 0, handle 1), vehicles `*(0x3D5AEC)` 0x780 each.
